@@ -67,9 +67,19 @@
   .daynav button{border:1.5px solid var(--line);background:var(--card);border-radius:99px;padding:5px 12px;font-weight:700;font-size:.88rem;color:var(--ink)}
   .daynav button.cur{border-color:var(--blue);background:var(--blue-lt);color:var(--blue-dk)} .daynav button.ok{color:var(--good)}
   .dayline{color:var(--blue-dk);font-weight:700;font-size:.92rem;margin-top:3px}
+  .btn{display:inline-block;background:var(--blue);color:#fff;border:none;border-radius:10px;padding:9px 16px;font-weight:700;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+  .btn.alt{background:#fff;color:var(--blue-dk);border:1.5px solid var(--blue)}
+  .sharebox{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:28px;padding:14px 16px;border:1.5px dashed var(--line);border-radius:14px;background:var(--card)}
+  .sharebox span{color:var(--muted);font-size:.92rem}
+  .overlay{position:fixed;inset:0;background:rgba(15,25,35,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .modal{background:var(--card);border-radius:16px;padding:20px 22px;max-width:520px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+  .modal h2{margin:0 0 8px}
+  .linkrow{display:flex;gap:8px}.linkrow input{flex:1;min-width:0;font:inherit;font-size:.9rem;padding:9px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+  .ro .acard{pointer-events:none}
   .lhead{font-size:1rem;color:var(--muted);margin:22px 0 8px;text-transform:uppercase;letter-spacing:.04em}
   details.past{margin-top:22px} details.past summary{cursor:pointer;font-weight:700;color:var(--muted);padding:6px 0}
   details.past .alist{margin-top:8px}
+  .banner.info{background:var(--blue-lt);color:var(--blue-dk);border-color:var(--blue)}
   .banner.good{background:var(--good-lt);color:var(--good);border-color:var(--good)}
   .group{border:2px solid var(--blue);border-radius:16px;padding:12px;background:var(--blue-lt)}
   .ghead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:2px 6px 10px}
@@ -411,11 +421,23 @@ async function showList() {
   state.me = d;
   who.innerHTML = `<span>${esc(d.name)}${d.is_test ? "" : ` · ${esc(d.section)}`}</span><button class="linkbtn" id="lo">Log out</button>`;
   document.getElementById("lo").onclick = logout;
-  // Three sections by unit:
-  //   Current  = units we're in now (not past, with at least one assignment open)
-  //   Upcoming = later units (nothing open yet)
-  //   Past     = units we should be done with: the unit test date has passed, or (no test date) every
-  //              scheduled assignment's due date has passed
+  app.innerHTML = `
+    ${d.is_test ? `<div class="banner">Teacher preview: you're the hidden Test Student. Every assignment is open, and nothing here counts.</div>` : ""}
+    <h1>Your homework</h1>
+    <p class="sub">Each assignment is worth 100 points. Longer assignments are split into days so you can work a little after each class.</p>
+    ${homeworkSections(d)}
+    ${d.is_test ? "" : `<div class="sharebox"><div><b>👪 Share your progress with a parent</b><br><span>Make a private, view-only link they can open anytime. It shows your scores, not your answers.</span></div>
+      <button class="btn alt" id="share">Get parent link</button></div>`}`;
+  const sh = document.getElementById("share"); if (sh) sh.onclick = () => shareParent(false);
+  app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
+}
+
+// Current / Upcoming / Past sections (used by the student list and the parent view)
+//   Current  = units we're in now (not past, with at least one assignment open)
+//   Upcoming = later units (nothing open yet)
+//   Past     = units we should be done with: the unit test date has passed, or (no test date) every
+//              scheduled assignment's due date has passed
+function homeworkSections(d) {
   const t = x => (!x || x === "infinity") ? Infinity : x === "-infinity" ? -Infinity : new Date(x).getTime();
   const now = Date.now(), today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const complete = a => a.parts && a.done === a.parts;
@@ -437,17 +459,60 @@ async function showList() {
   const cards = us => us.flatMap(u => u.items).sort(order).map(acard).join("");
   const unitNames = us => us.map(u => "Unit " + esc(u.unit)).join(" & ");
   const pastOpen = past.flatMap(u => u.items).filter(a => !complete(a) && (a.status === "open" || a.status === "late")).length;
-  app.innerHTML = `
-    ${d.is_test ? `<div class="banner">Teacher preview: you're the hidden Test Student. Every assignment is open, and nothing here counts.</div>` : ""}
-    <h1>Your homework</h1>
-    <p class="sub">Each assignment is worth 100 points. Longer assignments are split into days so you can work a little after each class.</p>
+  return `
     ${current.length ? `<h2 class="lhead">Current · ${unitNames(current)}</h2>
-      ${current.some(u => u.items.some(a => a.status !== "upcoming" && a.status !== "closed" && !complete(a))) ? "" : `<div class="banner good">🎉 You're all caught up on this unit!</div>`}
+      ${current.some(u => u.items.some(a => a.status !== "upcoming" && a.status !== "closed" && !complete(a))) ? "" : `<div class="banner good">🎉 All caught up on this unit!</div>`}
       <div class="alist">${cards(current)}</div>` : `<p class="center">No homework yet.</p>`}
     ${upcoming.length ? `<h2 class="lhead">Upcoming · ${unitNames(upcoming)}</h2><div class="alist">${cards(upcoming)}</div>` : ""}
     ${past.length ? `<details class="past" ${pastOpen ? "open" : ""}><summary>Past · ${unitNames(past)}${pastOpen ? ` <span class="chip late">${pastOpen} still open</span>` : ""}</summary>
       <div class="alist">${cards(past)}</div></details>` : ""}`;
-  app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
+}
+
+// ---------------- PARENT LINK ----------------
+async function shareParent(fresh) {
+  let r;
+  try { r = await rpc("aps_parent_link", { p_token: state.token, p_new: fresh }); } catch (e) { return alert(e.message); }
+  if (r.error) return alert(r.error);
+  const url = location.href.replace(/[?#].*$/, "").replace(/index\.html$/, "") + "?parent=" + encodeURIComponent(r.key);
+  const subj = "My AP Stats homework progress", body = `Here's a view-only link to my AP Statistics homework progress:\n\n${url}\n\nIt shows my scores and due dates (not my answers).`;
+  const ov = document.createElement("div"); ov.className = "overlay";
+  ov.innerHTML = `<div class="modal">
+    <h2>👪 Parent link</h2>
+    <p>Send this link to a parent or guardian. It's <b>view only</b>: they can see your homework scores, due dates and progress, but not your answers, and they can't change anything.</p>
+    <div class="linkrow"><input id="plink" readonly value="${esc(url)}"><button class="btn" id="pcopy">Copy</button></div>
+    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+      <a class="btn alt" href="mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">✉️ Email it</a>
+      <button class="btn alt" id="pnew">Make a new link</button>
+      <button class="btn alt" id="pclose">Done</button></div>
+    <p class="sub" style="margin-top:12px">Only share it with your family. "Make a new link" turns the old link off.</p></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.onclick = e => { if (e.target === ov) close(); };
+  ov.querySelector("#pclose").onclick = close;
+  ov.querySelector("#pcopy").onclick = async () => {
+    const inp = ov.querySelector("#plink"); inp.select();
+    try { await navigator.clipboard.writeText(inp.value); } catch (e) { document.execCommand("copy"); }
+    ov.querySelector("#pcopy").textContent = "Copied ✓";
+  };
+  ov.querySelector("#pnew").onclick = () => { if (confirm("Make a new link? The old link will stop working.")) { close(); shareParent(true); } };
+}
+
+// Parent view: index.html?parent=KEY shows one student's homework, read only
+async function showParent(key) {
+  who.innerHTML = `<span>👪 Parent view</span>`;
+  app.innerHTML = `<div class="center">Loading…</div>`;
+  let d;
+  try { d = await rpc("aps_parent_view", { p_key: key }); } catch (e) { app.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  if (d.error) { app.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
+  const due = d.assignments.filter(a => a.due && a.due !== "infinity" && new Date(a.due) < new Date());
+  const avg = due.length ? due.reduce((s, a) => s + (+a.score || 0), 0) / due.length : null;
+  app.innerHTML = `
+    <div class="banner info">👪 <b>View only.</b> This page shows ${esc(d.name)}'s homework progress. Answers aren't shown, and nothing here can be changed.</div>
+    <h1>${esc(d.name)}'s AP Statistics homework</h1>
+    <p class="sub">${esc(d.teacher || "")} · Class ${esc(d.section)} · Each assignment is worth 100 points.
+      ${avg != null ? `<br><b>Average on homework that's been due so far: ${fmt(avg)}%</b> (${due.length} assignment${due.length === 1 ? "" : "s"})` : ""}</p>
+    <div class="ro">${homeworkSections(d)}</div>
+    <p class="sub" style="margin-top:24px">Questions about homework? Contact ${esc(d.teacher || "your student's teacher")}. · <a href="help.html" target="_blank" rel="noopener">How the homework site works</a></p>`;
 }
 
 // ---------------- ASSIGNMENT ----------------
@@ -818,7 +883,9 @@ async function takeHint(pid) {
 }
 
 // ---------------- START ----------------
-state.token ? showList() : (store.get(SECTION_KEY) ? showNames(store.get(SECTION_KEY)) : showLogin());
+const PARENT_KEY = new URLSearchParams(location.search).get("parent");
+if (PARENT_KEY) showParent(PARENT_KEY);   // parent's view-only link (doesn't touch any student login on this device)
+else state.token ? showList() : (store.get(SECTION_KEY) ? showNames(store.get(SECTION_KEY)) : showLogin());
 </script>
 </body>
 </html>

@@ -670,17 +670,19 @@ function renderRoster() {
     <div class="card scroll">
       <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Students (${st.filter(s => s.active).length} active${S.sec === "all" ? "" : " in " + esc(SL(S.sec))})</h2>
         <button class="btn alt" id="print" ${st.length ? "" : "disabled"}>🖨 Print PIN slips${S.sec === "all" ? "" : " for " + esc(SL(S.sec))}</button></div>
-      <table class="t"><tr><th>Name</th><th>Section</th><th>PIN</th><th>Status</th><th></th></tr>
+      <table class="t"><tr><th>Name</th><th>Section</th><th>PIN</th><th>Status</th><th>Parent link</th><th></th></tr>
       ${st.map(s => `<tr style="${s.active ? "" : "opacity:.5"}"><td><b>${esc(s.last)}</b>, ${esc(s.first)}</td>
         <td><select data-move="${s.id}">${secOpts(s.section)}</select></td>
         <td><span class="pin">${esc(s.pin)}</span></td><td>${s.active ? (s.locked ? `<span class="bad">Locked</span>` : "Active") : "Removed"}</td>
+        <td>${s.parent ? `<span title="${s.parent.last ? "Last opened " + esc(fmtD(s.parent.last)) : "Not opened yet"}">On · ${s.parent.views} view${s.parent.views === 1 ? "" : "s"}</span>
+              <button class="btn alt sm" data-act="parent_off" data-id="${s.id}" title="Turn off this student's parent link">Turn off</button>` : `<span class="mutedtxt">—</span>`}</td>
         <td class="row" style="justify-content:flex-end">
           <button class="btn alt sm" data-act="reset_pin" data-id="${s.id}">New PIN</button>
           <button class="btn alt sm" data-act="unlock" data-id="${s.id}">Unlock</button>
           ${s.active ? `<button class="btn warn sm" data-act="deactivate" data-id="${s.id}">Remove</button>`
                      : `<button class="btn alt sm" data-act="activate" data-id="${s.id}">Restore</button>`}</td></tr>`).join("")}
       </table>
-      <p class="mutedtxt">Changing the Section box moves a student to another class (their work stays). "Remove" hides a student from the login screen and gradebook but keeps their work. "Unlock" clears a PIN lockout.</p>
+      <p class="mutedtxt">Changing the Section box moves a student to another class (their work stays). "Remove" hides a student from the login screen and gradebook but keeps their work. "Unlock" clears a PIN lockout. "Parent link" shows whether a student has shared a view-only link with a parent (students make it from their homework page); "Turn off" stops that link from working.</p>
     </div>`;
   wireSecPicker(renderRoster);
   const ns = document.getElementById("newsec");
