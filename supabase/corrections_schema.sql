@@ -3,8 +3,9 @@
 -- Run once in Supabase → SQL Editor. Safe to re-run: it only creates or
 -- replaces corrections objects and never touches the homework (aps_) tables.
 --
--- Needs corrections_glue.sql (the two small functions that connect to the
--- homework platform's PIN login and teacher password). Run that file too.
+-- Uses the homework platform's own login checks (aps_session_student and
+-- aps_teacher_check), so students use their homework PIN and teachers use
+-- their dashboard password.
 --
 -- Answer keys and test content are NOT in this file. They're loaded from a
 -- separate content file per test (kept out of the public GitHub repo).
@@ -67,7 +68,33 @@ create table if not exists apc_progress (
   primary key (test_id, student_id)
 );
 
+alter table apc_progress add column if not exists is_test boolean not null default false;   -- teacher's preview student
+
 create table if not exists apc_settings (k text primary key, v jsonb);
+
+-- ---------- connection to the homework platform's logins ----------
+-- Student: the token from the homework PIN login
+create or replace function apc__student(p_token text)
+returns table(student_id bigint, student_name text, section text, is_test boolean)
+language plpgsql security definer set search_path = public as $$
+declare s aps_students;
+begin
+  begin s := aps_session_student(p_token::uuid);
+  exception when invalid_text_representation then raise exception 'SESSION_EXPIRED'; end;
+  if s.id is null then raise exception 'SESSION_EXPIRED'; end if;
+  return query select s.id::bigint, trim(s.first) || ' ' || trim(s.last), s.section, coalesce(s.is_test, false);
+end $$;
+
+-- Teacher: the dashboard password; returns that teacher's sections
+create or replace function apc__teacher(p_password text)
+returns table(teacher_id bigint, sections text[])
+language plpgsql security definer set search_path = public as $$
+declare t int;
+begin
+  t := aps_teacher_check(p_password);
+  return query select t::bigint, array(select id from aps_sections where aps_sections.teacher_id = t order by sort, id);
+end $$;
+revoke all on function apc__student(text), apc__teacher(text) from public, anon, authenticated;
 
 -- Nobody reads these tables directly; everything goes through the functions below.
 alter table apc_tests    enable row level security;
@@ -215,8 +242,8 @@ begin
   if exists (select 1 from unnest(p_frq) q where not parts ? q) then raise exception 'Unknown free response part.'; end if;
   if cardinality(p_frq) > 0 and coalesce(p_version, '') not in ('A','B') then raise exception 'Pick which free response version you took.'; end if;
   if cardinality(p_mc) + cardinality(p_frq) = 0 then raise exception 'Tap at least one question you missed.'; end if;
-  insert into apc_progress (test_id, student_id, student_name, section, version, missed_mc, missed_frq)
-  values (p_test, me.student_id, me.student_name, me.section, coalesce(p_version, 'A'),
+  insert into apc_progress (test_id, student_id, student_name, section, is_test, version, missed_mc, missed_frq)
+  values (p_test, me.student_id, me.student_name, me.section, me.is_test, coalesce(p_version, 'A'),
           coalesce((select array_agg(distinct q order by q) from unnest(p_mc) q), '{}'),
           coalesce((select array_agg(distinct q order by q) from unnest(p_frq) q), '{}'));
   return apc__state(p_test, me.student_id);
@@ -497,11 +524,11 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('test', t.title, 'section', r.section, 'name', r.student_name,
            'override', r.override) order by t.title, r.section, r.student_name), '[]')
     into done from apc_progress r join apc_tests t on t.id = r.test_id
-   where r.passed and r.notified_at is null and r.section = any(secs);
+   where r.passed and r.notified_at is null and not r.is_test and r.section = any(secs);
   select coalesce(jsonb_agg(jsonb_build_object('test', t.title, 'section', r.section, 'name', r.student_name)
            order by t.title, r.section, r.student_name), '[]')
     into retry from apc_progress r join apc_tests t on t.id = r.test_id
-   where not r.passed and r.attempt > 0 and not r.attempt_open and r.section = any(secs) and apc__is_open(r.test_id, r.section);
+   where not r.passed and not r.is_test and r.attempt > 0 and not r.attempt_open and r.section = any(secs) and apc__is_open(r.test_id, r.section);
   update apc_progress set notified_at = now() where passed and notified_at is null and section = any(secs);
   update apc_settings set v = v || jsonb_build_object('last_run', now()) where k = 'digest';
   return jsonb_build_object('finished', done, 'retrying', retry);

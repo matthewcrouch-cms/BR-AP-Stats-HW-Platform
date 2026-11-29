@@ -438,7 +438,7 @@ async function showList() {
       <button class="btn alt" id="share">Get parent link</button></div>`}`;
   const sh = document.getElementById("share"); if (sh) sh.onclick = () => shareParent(false);
   app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
-  if (!d.is_test) corrBanner();
+  corrBanner();
 }
 
 // Test corrections: a banner at the top of the list when corrections are open for this student's class
