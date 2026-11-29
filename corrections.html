@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AP Statistics Test Corrections</title>
+<style>
+  :root{
+    --blue:#4B9CD3; --blue-dk:#1F6FA8; --blue-lt:#EAF4FB; --orange:#F56600; --orange-dk:#B84A00; --orange-lt:#FFF1E6;
+    --ink:#1B2733; --muted:#5B6B7A; --line:#DCE6EE; --bg:#F5F8FB; --card:#fff;
+    --good:#1E7A38; --good-lt:#E7F5EB; --bad:#B42318; --bad-lt:#FDECEC; --warn:#8A4B00; --warn-lt:#FFF6DD;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5}
+  button,textarea,input{font:inherit}
+  button{cursor:pointer}
+  header{background:var(--blue);color:#fff;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:4px solid var(--orange)}
+  header .brand{font-weight:800;font-size:1.15rem}
+  header .brand small{font-weight:600;opacity:.9;margin-left:6px}
+  header .who{display:flex;align-items:center;gap:12px;font-weight:600}
+  header a{color:#fff;font-weight:700}
+  @media (max-width:520px){ header .brand small{display:none} header{padding:10px 12px} }
+  main{max-width:860px;margin:0 auto;padding:24px 16px 80px}
+  h1{font-size:1.5rem;margin:0 0 6px} h2{font-size:1.15rem;margin:0 0 10px} h3{font-size:1rem;margin:0 0 8px}
+  .sub{color:var(--muted);margin:0 0 18px}
+  .step{font-size:.82rem;font-weight:700;color:var(--blue-dk);text-transform:uppercase;letter-spacing:.05em}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  .err{background:var(--bad-lt);color:var(--bad);padding:10px 14px;border-radius:10px;margin:12px 0;font-weight:600}
+  .note{background:var(--blue-lt);color:var(--blue-dk);padding:12px 14px;border-radius:10px;margin:12px 0}
+  .warnbox{background:var(--orange-lt);color:var(--ink);padding:12px 14px;border-radius:10px;margin:12px 0}
+  .warnbox b{color:var(--orange-dk)}
+  .goodbox{background:var(--good-lt);color:var(--ink);padding:14px 16px;border-radius:12px;margin:12px 0}
+  .goodbox b{color:var(--good)}
+  .center{text-align:center;color:var(--muted);padding:40px 0}
+  .btn{background:var(--orange-dk);color:#fff;border:none;border-radius:10px;padding:0 22px;min-height:46px;font-weight:700}
+  .btn.blue{background:var(--blue-dk)}
+  .btn.alt{background:#fff;color:var(--blue-dk);border:1.5px solid var(--blue)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .spread{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .grid{display:grid;gap:8px}
+  .tog{min-height:46px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:600}
+  .tog:hover{border-color:var(--blue)}
+  .tog.on{border:2px solid var(--orange-dk);background:var(--orange-lt);color:var(--orange-dk);font-weight:800}
+  .tog.sel{border:2px solid var(--blue-dk);background:var(--blue-lt);color:var(--ink);font-weight:700}
+  .opts{display:grid;gap:8px}
+  .opts .tog{text-align:left;padding:10px 14px}
+  .pill{border-radius:99px;padding:0 18px}
+  .tests{display:grid;gap:12px}
+  .tcard{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;width:100%;text-align:left;color:inherit}
+  .tcard:hover{border-color:var(--blue)}
+  .chip{display:inline-block;font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--blue-lt);color:var(--blue-dk)}
+  .chip.done{background:var(--good-lt);color:var(--good)} .chip.retry{background:var(--orange-lt);color:var(--orange-dk)}
+  .progress{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0 18px}
+  .progress i{display:block;height:100%;background:var(--blue)}
+  .cols{display:flex;gap:18px;flex-wrap:wrap}
+  .cols > div{flex:1 1 300px;min-width:0}
+  .fb dl{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:0}
+  .fb dt{font-weight:700;color:var(--blue-dk)} .fb dd{margin:0}
+  textarea{width:100%;border:2px solid var(--blue);border-radius:10px;padding:10px 12px;min-height:84px;resize:vertical;color:var(--ink)}
+  textarea[readonly]{background:#EEF2F5;border-color:var(--line)}
+  label.lbl{display:block;font-weight:700;margin:12px 0 6px}
+  .q{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+  .q .prompt{margin-bottom:10px}
+  .q .prompt p{margin:0 0 8px}
+  .choice{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0;cursor:pointer;background:#fff}
+  .choice:hover{border-color:var(--blue)}
+  .choice input{width:18px;height:18px;margin:0;accent-color:var(--blue-dk)}
+  .choice.picked{border:2px solid var(--blue-dk);background:var(--blue-lt)}
+  .mark{font-weight:800;white-space:nowrap} .mark.ok{color:var(--good)} .mark.no{color:var(--bad)}
+  table.dt{border-collapse:collapse;margin:8px 0;font-size:.92rem;display:block;overflow-x:auto;max-width:100%}
+  table.dt th,table.dt td{border:1px solid var(--line);padding:5px 9px;text-align:center;white-space:nowrap}
+  table.dt th{background:#F0F5F9}
+  .key{background:#fff;border:2px solid var(--blue);border-radius:12px;padding:14px 16px;margin:10px 0}
+  .key .big{font-size:1.15rem;font-weight:700;margin:4px 0 8px}
+  .score{font-size:3rem;font-weight:800;line-height:1}
+  .score small{font-size:1.2rem;color:var(--muted);font-weight:600}
+  .meter{position:relative;height:14px;background:var(--line);border-radius:7px;margin:12px 0 6px}
+  .meter i{display:block;height:100%;border-radius:7px}
+  .meter s{position:absolute;top:-5px;width:2px;height:24px;background:var(--ink)}
+  .glist{list-style:none;padding:0;margin:0}
+  .glist li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .glist li:last-child{border-bottom:none}
+  .overlay{position:fixed;inset:0;background:rgba(15,25,35,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .modal{background:#fff;border-radius:16px;padding:20px 22px;max-width:480px;width:100%}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">BR: AP Statistics <small>Test Corrections</small></div>
+  <div class="who" id="who"></div>
+</header>
+<main id="app"><div class="center">Loading…</div></main>
+
+<script>
+// ====== SETTINGS ======
+const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
+const SUPABASE_KEY = "sb_publishable_VElC8kqy_TL2yWPz7O33iQ_vQQaifXQ";
+const TOKEN_KEY = "aps_token";   // same login as the homework site
+// ======================
+
+const app = document.getElementById("app"), who = document.getElementById("who");
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } } };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LETTERS = ["A","B","C","D","E"];
+const token = store.get(TOKEN_KEY);
+const toLogin = () => { location.href = "index.html?next=corrections.html"; };
+
+async function rpc(fn, args = {}) {
+  let r;
+  try {
+    r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST",
+      headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  } catch (e) { throw new Error("Can't reach the server. Check your internet connection."); }
+  const data = await r.json().catch(() => null);
+  const msg = (data && (data.message || data.error)) || (!r.ok ? "Something went wrong (" + r.status + ")." : null);
+  if (msg && /SESSION_EXPIRED/.test(msg)) { toLogin(); throw new Error("__handled"); }
+  if (!r.ok || (data && data.error)) throw new Error(msg);
+  return data;
+}
+const fail = e => { if (e.message !== "__handled") app.innerHTML = `<div class="err">${esc(e.message)}</div><p><a href="corrections.html">Try again</a></p>`; };
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+const S = { home: null, test: null, content: null, prog: null };
+
+// ---------------- HOME ----------------
+async function home() {
+  if (!token) return toLogin();
+  app.innerHTML = `<div class="center">Loading…</div>`;
+  try { S.home = await rpc("apc_student_home", { p_token: token }); } catch (e) { return fail(e); }
+  who.innerHTML = `<span>${esc(S.home.name)} · ${esc(S.home.section)}</span><a href="index.html">Homework</a>`;
+  const ts = S.home.tests;
+  if (!ts.length) {
+    app.innerHTML = `<h1>Test corrections</h1><div class="note">No corrections are open for your class right now. They open when your teacher publishes them.</div>
+      <p><a class="btn alt" style="display:inline-flex;align-items:center;text-decoration:none" href="index.html">Back to homework</a></p>`;
+    return;
+  }
+  if (ts.length === 1) return openTest(ts[0].id);
+  app.innerHTML = `<h1>Test corrections</h1><p class="sub">Pick a test.</p>
+    <div class="tests">${ts.map(t => `<button class="tcard" data-id="${esc(t.id)}"><b>${esc(t.title)}</b>${chip(t.status)}</button>`).join("")}</div>`;
+  app.querySelectorAll(".tcard").forEach(b => b.onclick = () => openTest(b.dataset.id));
+}
+function chip(st) {
+  return { not_started: `<span class="chip">Not started</span>`, feedback: `<span class="chip">In progress</span>`,
+    reassess: `<span class="chip">Reassessment</span>`, retry: `<span class="chip retry">Retry</span>`,
+    stuck: `<span class="chip retry">See your teacher</span>`, complete: `<span class="chip done">Complete · 15 points</span>` }[st] || "";
+}
+
+async function openTest(id) {
+  app.innerHTML = `<div class="center">Loading…</div>`;
+  let d;
+  try { d = await rpc("apc_get", { p_token: token, p_test: id }); } catch (e) { return fail(e); }
+  route(d);
+}
+function route(d) {
+  S.test = d.test; S.content = d.test.content; S.prog = d.progress;
+  const p = S.prog;
+  if (!p) return pickView();
+  if (!p.feedback_done) return feedbackView(firstUnfinished());
+  if (p.passed || p.status === "stuck" || p.status === "retry") return resultView();
+  return p.attempt === 0 ? reassessIntro() : reassessView();
+}
+
+// ---------------- STEP 1: WHAT DID YOU MISS ----------------
+function pickView() {
+  const c = S.content, n = c.mc.length, parts = c.frq.parts;
+  const pick = { mc: new Set(), frq: new Set(), version: null };
+  const draw = () => {
+    const needV = pick.frq.size > 0;
+    app.innerHTML = `
+      <div class="step">Step 1 of 3 · ${esc(S.test.title)}</div>
+      <h1>Which questions did you miss?</h1>
+      <p class="sub">Use your graded test. Tap every question you got wrong.</p>
+      <div class="card"><h2>Multiple choice</h2>
+        <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(52px,1fr))">
+          ${Array.from({ length: n }, (_, i) => i + 1).map(q => `<button class="tog ${pick.mc.has(q) ? "on" : ""}" data-mc="${q}" aria-pressed="${pick.mc.has(q)}">${q}</button>`).join("")}
+        </div></div>
+      ${parts.length ? `<div class="card"><div class="spread"><h2 style="margin:0">Free response parts</h2>
+          <div class="row"><span style="color:var(--muted)">I took</span>
+            ${["A","B"].map(v => `<button class="tog pill ${pick.version === v ? "sel" : ""}" data-v="${v}" aria-pressed="${pick.version === v}">Version ${v}</button>`).join("")}</div></div>
+        <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(52px,1fr));margin-top:12px">
+          ${parts.map(p => `<button class="tog ${pick.frq.has(p) ? "on" : ""}" data-frq="${p}" aria-pressed="${pick.frq.has(p)}">${p}</button>`).join("")}
+        </div>
+        <p style="color:var(--muted);font-size:.9rem;margin:10px 0 0">Tap any part where you didn't earn the point.</p></div>` : ""}
+      <div id="perr"></div>
+      <div class="spread"><span><b>${pick.mc.size}</b> multiple choice · <b>${pick.frq.size}</b> free response</span>
+        <button class="btn" id="go" ${pick.mc.size + pick.frq.size === 0 || (needV && !pick.version) ? "disabled" : ""}>Start corrections</button></div>
+      ${needV && !pick.version ? `<p style="color:var(--orange-dk);text-align:right;margin:6px 0 0;font-weight:600">Pick which free response version you took.</p>` : ""}`;
+    app.querySelectorAll("[data-mc]").forEach(b => b.onclick = () => { const q = +b.dataset.mc; pick.mc.has(q) ? pick.mc.delete(q) : pick.mc.add(q); draw(); });
+    app.querySelectorAll("[data-frq]").forEach(b => b.onclick = () => { const q = b.dataset.frq; pick.frq.has(q) ? pick.frq.delete(q) : pick.frq.add(q); draw(); });
+    app.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { pick.version = b.dataset.v; draw(); });
+    document.getElementById("go").onclick = () => confirmStart(pick);
+  };
+  draw();
+}
+function confirmStart(pick) {
+  const list = [...[...pick.mc].sort((a, b) => a - b).map(q => "MC " + q), ...[...pick.frq].map(p => "FRQ " + p)].join(", ");
+  const ov = document.createElement("div"); ov.className = "overlay";
+  ov.innerHTML = `<div class="modal" role="dialog" aria-label="Check your list"><h2>Is this list right?</h2>
+    <p>${esc(list)}</p><p style="color:var(--muted)">You can't change it after you start. Your teacher can see this list.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn alt" id="no">Go back</button><button class="btn" id="yes">Yes, start</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector("#no").onclick = () => ov.remove();
+  ov.querySelector("#yes").onclick = async () => {
+    ov.remove();
+    try {
+      const d = await rpc("apc_start", { p_token: token, p_test: S.test.id, p_version: pick.version || "A",
+        p_mc: [...pick.mc], p_frq: [...pick.frq] });
+      route(d);
+    } catch (e) { document.getElementById("perr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
+}
+
+// ---------------- STEP 2: FEEDBACK + REFLECTION ----------------
+function itemList() {
+  return [...S.prog.missed_mc.map(q => "mc:" + q), ...S.prog.missed_frq.map(p => "frq:" + p)];
+}
+function firstUnfinished() { const l = itemList(); const i = l.findIndex(k => !S.prog.work[k]); return i < 0 ? 0 : i; }
+
+function feedbackView(idx) {
+  const list = itemList(), key = list[idx], saved = S.prog.work[key] || {};
+  const isMC = key.startsWith("mc:"), c = S.content;
+  const st = { reason: saved.reason || null, choice: saved.choice || null };
+  const mc = isMC ? c.mc.find(m => m.q === +key.slice(3)) : null;
+  const part = isMC ? null : key.slice(4);
+  const fb = isMC ? null : c.frq.feedback[S.prog.version][part];
+  const label = isMC ? `Multiple choice ${mc.q}` : `Free response ${part} (Version ${S.prog.version})`;
+  const draw = () => {
+    const reflect = (document.getElementById("reflect") || {}).value ?? saved.reflection ?? "";
+    let feedback = "";
+    if (isMC && st.choice) {
+      feedback = st.choice === mc.key
+        ? `<div class="warnbox"><b>${st.choice} is the correct answer.</b> If it was marked wrong, check whether you bubbled or entered it correctly, then read the approach below.</div>`
+        : `<div class="warnbox"><b>You picked ${st.choice}.</b> ${esc(mc.wrong[st.choice] || "")}</div>`;
+      feedback += `<div class="card fb"><h3>How to approach it</h3><p style="margin:0">${esc(mc.approach)}</p>
+        <p style="margin:10px 0 0"><b>Correct answer: ${mc.key}</b></p></div>`;
+    }
+    if (!isMC) feedback = `<div class="card fb"><h3>What full credit looks like</h3><dl>
+        <dt>Answer</dt><dd>${esc(fb.answer)}</dd><dt>Counts if</dt><dd>${esc(fb.criteria)}</dd></dl></div>`;
+    app.innerHTML = `
+      <div class="spread"><div class="step">Step 2 of 3 · ${esc(label)}</div><span style="color:var(--muted)">Question ${idx + 1} of ${list.length}</span></div>
+      <div class="progress"><i style="width:${100 * idx / list.length}%"></i></div>
+      <div class="cols">
+        <div>
+          <h1 style="font-size:1.3rem">Why did you miss it?</h1>
+          <div class="opts">${c.reasons.map(r => `<button class="tog ${st.reason === r ? "sel" : ""}" data-r="${esc(r)}" aria-pressed="${st.reason === r}">${esc(r)}</button>`).join("")}</div>
+          ${isMC ? `<label class="lbl">Which answer did you pick?</label>
+            <div class="grid" style="grid-template-columns:repeat(4,1fr)">${LETTERS.slice(0, 4).map(L => `<button class="tog ${st.choice === L ? "sel" : ""}" data-c="${L}" aria-pressed="${st.choice === L}">${L}</button>`).join("")}</div>` : ""}
+        </div>
+        <div>
+          ${feedback || `<div class="note">Pick the answer you chose to see feedback.</div>`}
+          <label class="lbl" for="reflect">In one sentence, what will you do next time?</label>
+          <textarea id="reflect" maxlength="600" placeholder="Next time I will…">${esc(reflect)}</textarea>
+          <div id="ferr"></div>
+          <div class="spread" style="margin-top:12px">
+            <button class="btn alt" id="back" ${idx === 0 ? "disabled" : ""}>Back</button>
+            <button class="btn" id="next">${idx === list.length - 1 ? "Save and finish" : "Save and next"}</button>
+          </div>
+        </div>
+      </div>`;
+    app.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { st.reason = b.dataset.r; draw(); });
+    app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.choice = b.dataset.c; draw(); });
+    document.getElementById("back").onclick = () => feedbackView(idx - 1);
+    document.getElementById("next").onclick = async () => {
+      const err = m => document.getElementById("ferr").innerHTML = `<div class="err">${esc(m)}</div>`;
+      const text = document.getElementById("reflect").value.trim();
+      if (!st.reason) return err("Pick why you missed it.");
+      if (isMC && !st.choice) return err("Pick which answer you chose.");
+      if (text.length < 10) return err("Write a full sentence about what you'll do next time.");
+      try {
+        const d = await rpc("apc_save_work", { p_token: token, p_test: S.test.id, p_item: key, p_reason: st.reason, p_choice: st.choice, p_reflection: text });
+        S.prog = d.progress;
+        if (idx < list.length - 1) feedbackView(idx + 1);
+        else if (S.prog.feedback_done) reassessIntro();
+        else feedbackView(firstUnfinished());
+      } catch (e) { if (e.message !== "__handled") err(e.message); }
+    };
+  };
+  draw();
+}
+
+function reassessIntro() {
+  app.innerHTML = `
+    <div class="step">Step 3 of 3 · ${esc(S.test.title)}</div>
+    <h1>Reassessment</h1>
+    <div class="card">
+      <p style="margin-top:0">Now show you can do it. You'll get new questions on the same skills you missed.</p>
+      <ul>
+        <li>Get at least <b>70%</b> right (2 of 3 also counts) to earn your <b>15 points</b> back.</li>
+        <li>Multiple choice is checked for you. For free response, you lock in your answer first, then score yourself against the key.</li>
+        <li>If you come up short, you can retry the ones you missed.</li>
+      </ul>
+      <button class="btn" id="go">Start reassessment</button>
+    </div>`;
+  document.getElementById("go").onclick = reassessView;
+}
+
+// ---------------- STEP 3: REASSESSMENT ----------------
+async function reassessView() {
+  app.innerHTML = `<div class="center">Loading your questions…</div>`;
+  let d;
+  try { d = await rpc("apc_reassess", { p_token: token, p_test: S.test.id }); } catch (e) { return fail(e); }
+  S.prog = d.progress;
+  if (!d.items.length) return resultView();
+  const mcs = d.items.filter(i => i.kind === "mc").map(i => ({ ...i, choices: shuffle(i.choices) }));
+  const frqs = d.items.filter(i => i.kind === "frq");
+  const picked = {};
+  const p = S.prog;
+  const head = `<div class="step">Step 3 of 3 · Reassessment${p.attempt > 1 ? " · Retry " + (p.attempt - 1) : ""}</div>
+    <h1>${p.attempt > 1 ? "Retry the ones you missed" : "Reassessment"}</h1>
+    <p class="sub">You need <b>${p.need} of ${p.total}</b> correct${p.attempt > 1 ? ` · you have ${p.correct} so far` : ""}.</p>`;
+
+  const drawMC = () => {
+    app.innerHTML = head + mcs.map((it, n) => `
+      <div class="q" data-slot="${esc(it.slot)}"><div class="step" style="margin-bottom:6px">Question ${n + 1}</div>
+        <div class="prompt">${it.prompt}</div>
+        ${it.choices.map((c, i) => `<label class="choice ${picked[it.slot] === c.id ? "picked" : ""}">
+          <input type="radio" name="${esc(it.slot)}" value="${esc(c.id)}" ${picked[it.slot] === c.id ? "checked" : ""}>
+          <span><b>${LETTERS[i]}.</b> ${esc(c.text)}</span></label>`).join("")}
+      </div>`).join("") + `<div id="merr"></div><div class="spread"><span style="color:var(--muted)" id="cnt">0 of ${mcs.length} answered</span>
+        <button class="btn" id="sub" disabled>Check my answers</button></div>`;
+    app.querySelectorAll(".choice input").forEach(r => r.onchange = () => {
+      picked[r.name] = r.value;
+      r.closest(".q").querySelectorAll(".choice").forEach(l => l.classList.toggle("picked", l.contains(r)));
+      const n = Object.keys(picked).length;
+      document.getElementById("cnt").textContent = `${n} of ${mcs.length} answered`;
+      document.getElementById("sub").disabled = n < mcs.length;
+    });
+    document.getElementById("sub").onclick = async () => {
+      try {
+        const r = await rpc("apc_submit_mc", { p_token: token, p_test: S.test.id, p_answers: picked });
+        S.prog = r.progress;
+        showMarks(r.marks);
+      } catch (e) { if (e.message !== "__handled") document.getElementById("merr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    };
+  };
+  const showMarks = marks => {
+    const right = Object.values(marks).filter(Boolean).length;
+    app.innerHTML = head + `<div class="card"><h2>Multiple choice: ${right} of ${mcs.length} right</h2>
+      <ul class="glist">${mcs.map((it, n) => `<li><span>Question ${n + 1} · ${esc(S.content.groups[it.grp] || it.grp)}</span>
+        <span class="mark ${marks[it.slot] ? "ok" : "no"}">${marks[it.slot] ? "✓ Right" : "✗ Not yet"}</span></li>`).join("")}</ul>
+      <p style="color:var(--muted);font-size:.9rem;margin-bottom:0">Correct answers stay hidden until you pass, so retries still count.</p></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn" id="cont">${frqs.length ? "Continue to free response" : "See my result"}</button></div>`;
+    document.getElementById("cont").onclick = () => frqs.length ? drawFRQ(0) : finish();
+  };
+  const drawFRQ = (k) => {
+    const it = frqs[k];
+    const locked = it.locked;
+    app.innerHTML = head + `
+      <div class="spread"><div class="step">Free response ${k + 1} of ${frqs.length} · Version ${esc(it.version)}, part ${esc(it.part)}</div></div>
+      <div class="q"><div class="prompt">${it.prompt}</div>
+        <label class="lbl" for="ans">Your answer and work</label>
+        <textarea id="ans" maxlength="2000" ${locked ? "readonly" : ""} placeholder="Type your answer. Show your work.">${esc(locked ? locked.answer : "")}</textarea>
+        ${locked ? `<p style="color:var(--muted);font-size:.9rem;margin:6px 0 0">Locked in. You submitted this before the key appeared.</p>` : ""}
+      </div>
+      <div id="ferr"></div>
+      ${locked ? `<div class="key"><h3 style="margin:0">Answer key</h3><div class="big">${esc(locked.key)}</div>
+          <div><b style="color:var(--blue-dk)">Counts as correct if:</b> ${esc(locked.criteria)}</div></div>
+        <h3>Score yourself honestly</h3>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <button class="tog" id="yes" style="color:var(--good)">✓ Mine matches: 1 point</button>
+          <button class="tog" id="no" style="color:var(--bad)">✗ Doesn't match: 0 points</button></div>
+        <p style="color:var(--muted);font-size:.9rem">Your teacher can see your answer next to your score.</p>`
+      : `<div class="row" style="justify-content:flex-end"><button class="btn" id="lock">Lock in answer</button></div>`}`;
+    if (!locked) document.getElementById("lock").onclick = async () => {
+      const a = document.getElementById("ans").value.trim();
+      if (!a) return document.getElementById("ferr").innerHTML = `<div class="err">Type your answer first.</div>`;
+      try { const r = await rpc("apc_frq_lock", { p_token: token, p_test: S.test.id, p_slot: it.slot, p_answer: a });
+        it.locked = { answer: a, key: r.key, criteria: r.criteria }; drawFRQ(k); }
+      catch (e) { if (e.message !== "__handled") document.getElementById("ferr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    };
+    else {
+      const score = async ok => {
+        try { const r = await rpc("apc_frq_score", { p_token: token, p_test: S.test.id, p_slot: it.slot, p_ok: ok });
+          S.prog = r.progress; k < frqs.length - 1 ? drawFRQ(k + 1) : finish(); }
+        catch (e) { if (e.message !== "__handled") document.getElementById("ferr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+      };
+      document.getElementById("yes").onclick = () => score(true);
+      document.getElementById("no").onclick = () => score(false);
+    }
+  };
+  const finish = async () => {
+    try { const d2 = await rpc("apc_get", { p_token: token, p_test: S.test.id }); S.prog = d2.progress; } catch (e) { return fail(e); }
+    resultView();
+  };
+  mcs.length ? drawMC() : drawFRQ(0);
+}
+
+// ---------------- RESULT ----------------
+function resultView() {
+  const p = S.prog, c = S.content;
+  const pct = p.total ? Math.round(100 * p.correct / p.total) : 0;
+  const goal = p.total ? 100 * p.need / p.total : 70;
+  const groups = Object.entries(p.groups || {}).sort();
+  const missedLeft = p.total - p.correct;
+  app.innerHTML = `
+    <div class="step">${esc(S.test.title)} · Reassessment results</div>
+    <h1>${p.passed ? "You earned your 15 points back" : p.status === "stuck" ? "Talk to your teacher" : "Keep going"}</h1>
+    <div class="cols">
+      <div>
+        <div class="card">
+          <div style="color:var(--muted);font-weight:600">${p.override ? "Marked complete by your teacher" : "Attempt " + p.attempt}</div>
+          <div class="score">${p.correct} <small>of ${p.total}</small></div>
+          <div class="meter"><i style="width:${pct}%;background:${p.passed ? "var(--good)" : "#E07A2E"}"></i><s style="left:${goal}%"></s></div>
+          <div class="spread" style="color:var(--muted);font-size:.9rem"><span>${pct}%</span><span>Goal: ${p.need} of ${p.total}</span></div>
+        </div>
+        ${p.passed ? `<div class="goodbox"><b>Nice work.</b> Your corrections are complete. Your teacher will add the 15 points.</div>`
+          : p.status === "stuck" ? `<div class="warnbox"><b>No more retry versions are left</b> for the free response parts you missed. Ask your teacher how to finish.</div>`
+          : `<div class="warnbox"><b>Almost there.</b> Retry the ${missedLeft} you missed. You need ${Math.max(0, p.need - p.correct)} more correct to earn your 15 points back.</div>
+             <button class="btn" id="retry" style="width:100%">Retry missed questions</button>
+             <p style="color:var(--muted);font-size:.9rem">Answer choices are shuffled each time. You can retry until your next test's corrections open.</p>`}
+      </div>
+      <div class="card"><h2>By skill</h2>
+        <ul class="glist">${groups.map(([g, [ok, n]]) => `<li><span><b>${esc(g)}</b> · ${esc(c.groups[g] || "")}</span><span class="mark ${ok === n ? "ok" : "no"}">${ok} of ${n}</span></li>`).join("")}</ul>
+      </div>
+    </div>
+    <p><a href="index.html">Back to homework</a></p>`;
+  const r = document.getElementById("retry"); if (r) r.onclick = reassessView;
+}
+
+home();
+</script>
+</body>
+</html>

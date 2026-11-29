@@ -198,16 +198,16 @@ const scoreCls = (v, started) => !started ? "s-none" : v >= 80 ? "s-hi" : v >= 6
 // ---------------- LAYOUT ----------------
 function render() {
   if (S.sec !== "all" && !S.data.sections.some(x => x.id === S.sec)) S.sec = "all";
-  const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"]];
+  const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"],["corr","Test corrections"]];
   nav.innerHTML = tabs.map(([k,l]) => `<button class="${S.tab===k?"on":""}" data-t="${k}">${l}</button>`).join("")
     + `<button class="hbtn" id="preview">👁 Preview as student</button>`
     + `<button class="hbtn" id="acct" title="Change your name or password">👤 ${esc(S.data.me ? S.data.me.name : "Account")}</button>`
     + `<button class="hbtn" id="tlogout">Log out</button>`;
-  nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; render(); });
+  nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; if (S.tab === "corr") S.corr = null; render(); });
   document.getElementById("preview").onclick = preview;
   document.getElementById("acct").onclick = account;
-  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.gdraft = null; S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
-  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport })[S.tab]();
+  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
+  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr })[S.tab]();
 }
 
 // Change your display name (what students see) or your password
@@ -813,6 +813,198 @@ function renderExport() {
         ${unmatchedCanvas.length ? `<div class="err">In Canvas but not matched (left blank): ${unmatchedCanvas.map(esc).join("; ")}</div>` : ""}
         ${unmatchedHere.length ? `<div class="err">On this platform but not found in the Canvas file: ${unmatchedHere.map(s => esc(s.first + " " + s.last + " (" + SL(s.section) + ")")).join("; ")}</div>` : ""}`;
     };
+  };
+}
+
+// ---------------- TEST CORRECTIONS ----------------
+// Students fix what they missed on a test, get feedback, then pass a reassessment (70%, or 2 of 3) for 15 points back.
+const CORR_PTS = 15;
+async function loadCorr(test) {
+  S.corr = await rpc("apc_t_overview", { p_password: S.pw, p_test: test || S.corrTest || null });
+  if (S.corr.test) S.corrTest = S.corr.test.id;
+}
+async function renderCorr() {
+  if (!S.corr) {
+    app.innerHTML = `<div class="card">Loading test corrections…</div>`;
+    try { await loadCorr(); } catch (e) {
+      app.innerHTML = `<h1>Test corrections</h1><div class="err">${esc(e.message)}</div>
+        <p class="mutedtxt">If this says a function is missing, the corrections setup hasn't been run in Supabase yet.</p>`; return; }
+  }
+  const C = S.corr, T = C.test;
+  if (!T) { app.innerHTML = `<h1>Test corrections</h1><div class="card">No tests are loaded yet. Run a test's content file in Supabase → SQL Editor, then refresh.</div>`; return; }
+  S.corrView = S.corrView || "progress";
+  const pub = Object.fromEntries(C.publish.map(p => [p.section, p]));
+  const prog = Object.fromEntries(C.progress.map(p => [p.student_id, p]));
+  const everPub = s => pub[s] && pub[s].published_at && !pub[s].unpublished;
+  const roster = activeStudents().filter(s => everPub(s.section))
+    .sort((a, b) => (a.section > b.section) - (a.section < b.section) || String(a.last).localeCompare(b.last) || String(a.first).localeCompare(b.first));
+  const st = s => { const p = prog[s.id]; return !p ? "not_started" : p.status; };
+  const count = k => roster.filter(s => k(st(s))).length;
+  app.innerHTML = `
+    <div class="row" style="justify-content:space-between"><div><h1>Test corrections</h1>
+      <p class="sub">Students tap what they missed, get feedback, then need ${"70%"} on a reassessment (2 of 3 also passes) to earn ${CORR_PTS} points back.</p></div>
+      <div class="row">${secPicker()}
+        <select id="ctest">${C.tests.map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</select>
+        <div class="seg"><button data-cv="progress" class="${S.corrView === "progress" ? "on" : ""}">Progress</button><button data-cv="insights" class="${S.corrView === "insights" ? "on" : ""}">Class insights</button></div>
+        <button class="btn alt" id="cref">↻ Refresh</button></div></div>
+    <div class="card"><h2>Publish by section</h2>
+      <p class="mutedtxt" style="margin-top:-6px">Students can't see these corrections until you publish them for their section. A section closes automatically when you publish the next test's corrections there.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+        ${C.publish.map(p => {
+          const n = S.data.students.filter(s => s.active && s.section === p.section).length;
+          const state = p.open ? ["Published", "var(--blue-dk)", "#fff"] : (p.published_at && !p.unpublished) ? ["Closed (newer test)", "#EEF1F4", "var(--muted)"] : ["Hidden", "#EEF1F4", "var(--muted)"];
+          return `<div style="border:${p.open ? "2px solid var(--blue)" : "1px solid var(--line)"};background:${p.open ? "var(--blue-lt)" : "#fff"};border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px">
+            <div class="row" style="justify-content:space-between"><b style="font-size:1.4rem">${esc(SL(p.section))}</b>
+              <span class="tag" style="background:${state[1]};color:${state[2]};margin:0">${state[0]}</span></div>
+            <div class="mutedtxt">${p.open ? "Opened " + fmtDT(p.published_at) : "Not open"} · ${n} students</div>
+            ${p.open ? `<button class="btn alt" data-unpub="${esc(p.section)}">Unpublish</button>`
+                     : `<button class="btn" style="background:#B84A00" data-pub="${esc(p.section)}">Publish to ${esc(SL(p.section))}</button>`}</div>`; }).join("")}
+      </div></div>
+    <div id="cbody"></div>
+    <details class="card" id="email"><summary><b>📧 Daily email</b> <span class="mutedtxt">· who finished each day, sent to your inbox</span></summary><div id="ebody" style="margin-top:10px">Loading…</div></details>`;
+  wireSecPicker(renderCorr);
+  document.getElementById("ctest").onchange = async e => { S.corr = null; S.corrTest = e.target.value; await loadCorr(e.target.value).catch(x => alertBox(x.message)); renderCorr(); };
+  document.getElementById("cref").onclick = async () => { await loadCorr().catch(x => alertBox(x.message)); renderCorr(); };
+  app.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => { S.corrView = b.dataset.cv; renderCorr(); });
+  const pubAct = async (sec, on) => {
+    try { S.corr = await rpc("apc_t_publish", { p_password: S.pw, p_test: T.id, p_section: sec, p_on: on }); renderCorr(); alertBox(on ? `Published to ${SL(sec)}.` : `Unpublished for ${SL(sec)}.`, true); }
+    catch (e) { alertBox(e.message); }
+  };
+  app.querySelectorAll("[data-pub]").forEach(b => b.onclick = () => pubAct(b.dataset.pub, true));
+  app.querySelectorAll("[data-unpub]").forEach(b => b.onclick = () => pubAct(b.dataset.unpub, false));
+  document.getElementById("email").ontoggle = e => { if (e.target.open) renderEmailSetup(); };
+
+  const body = document.getElementById("cbody");
+  if (!roster.length) { body.innerHTML = `<div class="card mutedtxt">Publish to a section to start tracking its students.</div>`; return; }
+  if (S.corrView === "insights") return renderCorrInsights(body, roster, prog, T);
+
+  const chip = s => ({ complete: `<span class="tag" style="background:var(--good-lt);color:var(--good);margin:0">Complete</span>`,
+    retry: `<span class="tag" style="margin:0">Under 70%, retrying</span>`, stuck: `<span class="tag" style="background:var(--bad-lt);color:var(--bad);margin:0">Out of retries</span>`,
+    reassess: `<span class="tag sec" style="margin:0">Reassessment</span>`, not_started: `<span class="tag" style="background:#EEF1F4;color:var(--muted);margin:0">Not started</span>` }[s]);
+  const row = s => {
+    const p = prog[s.id], k = st(s);
+    const statusHtml = k === "feedback" ? `<span class="tag sec" style="margin:0">Feedback ${p.feedback_done_count} of ${p.items}</span>` : chip(k);
+    return `<tr>
+      <td>${p ? `<button class="linkbtn" data-sid="${s.id}" style="background:none;border:none;color:var(--blue-dk);font-weight:700;padding:0">${esc(s.last)}, ${esc(s.first)}</button>` : `${esc(s.last)}, ${esc(s.first)}`}</td>
+      <td>${esc(SL(s.section))}</td><td>${statusHtml}${p && p.override ? ` <span class="mutedtxt">(by you)</span>` : ""}</td>
+      <td class="c">${p ? `${p.missed_mc.length} / ${p.missed_frq.length}` : "—"}</td>
+      <td class="c">${p && p.total ? `${p.correct} of ${p.total} · ${Math.round(100 * p.correct / p.total)}%` : "—"}</td>
+      <td class="c">${p ? p.attempt : 0}</td>
+      <td>${p && p.completed_at ? fmtD(p.completed_at) : "—"}</td>
+      <td class="c"><b class="${k === "complete" ? "good" : ""}">${k === "complete" ? CORR_PTS : 0}</b></td></tr>`;
+  };
+  const done = count(k => k === "complete"), retrying = count(k => k === "retry" || k === "stuck"), notStarted = count(k => k === "not_started");
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px">
+      ${[["Earned " + CORR_PTS + " points", done, "var(--good)", ` <small class="mutedtxt">of ${roster.length}</small>`], ["In progress", roster.length - done - retrying - notStarted, "var(--blue-dk)", ""],
+         ["Under 70%, retrying", retrying, "#9A3E00", ""], ["Not started", notStarted, "var(--muted)", ""]].map(([l, v, c, x]) =>
+        `<div class="card" style="margin:0"><div class="mutedtxt" style="font-weight:600">${l}</div><div style="font-size:2rem;font-weight:800;color:${c}">${v}${x}</div></div>`).join("")}
+    </div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Students</h2>
+      <button class="btn" id="cexp">⬇ Download points for Canvas (CSV)</button></div>
+      <p class="mutedtxt">Click a name to see their reasons, reflections and free-response self-scores.</p>
+      <div class="scroll"><table class="t"><thead><tr><th>Student</th><th>Section</th><th>Status</th><th class="c">Missed (MC / FRQ)</th><th class="c">Reassessment</th><th class="c">Attempts</th><th>Finished</th><th class="c">Points</th></tr></thead>
+      <tbody>${roster.map(row).join("")}</tbody></table></div></div>`;
+  body.querySelectorAll("[data-sid]").forEach(b => b.onclick = () => corrStudent(+b.dataset.sid));
+  document.getElementById("cexp").onclick = () => download(`${T.id}_corrections_${S.sec}.csv`,
+    [["Section", "Last", "First", `${T.title} Corrections`], ...roster.map(s => [SL(s.section), s.last, s.first, st(s) === "complete" ? CORR_PTS : 0])]);
+}
+
+function renderCorrInsights(body, roster, prog, T) {
+  const c = T.content, started = roster.map(s => prog[s.id]).filter(Boolean);
+  if (!started.length) { body.innerHTML = `<div class="card mutedtxt">No one has started yet.</div>`; return; }
+  const groups = Object.keys(c.groups);
+  const gOf = k => k.startsWith("mc:") ? (c.mc.find(m => m.q === +k.slice(3)) || {}).group : c.frq.group[k.slice(4)];
+  const stat = {}; groups.forEach(g => stat[g] = { missed: 0, ok: 0, n: 0 });
+  const reasons = {}, qcount = {};
+  for (const p of started) {
+    const keys = [...p.missed_mc.map(q => "mc:" + q), ...p.missed_frq.map(x => "frq:" + x)];
+    new Set(keys.map(gOf)).forEach(g => { if (stat[g]) stat[g].missed++; });
+    keys.forEach(k => qcount[k] = (qcount[k] || 0) + 1);
+    Object.values(p.reasons || {}).forEach(r => reasons[r] = (reasons[r] || 0) + 1);
+    if (p.attempt > 0) Object.entries(p.groups || {}).forEach(([g, [ok, n]]) => { if (stat[g]) { stat[g].ok += ok; stat[g].n += n; } });
+  }
+  const pct = (a, b) => b ? Math.round(100 * a / b) : null;
+  const bar = (v, col) => v == null ? `<span class="mutedtxt">no data yet</span>` :
+    `<div class="row" style="gap:8px;flex-wrap:nowrap"><div style="height:12px;width:${Math.max(v, 1)}%;max-width:75%;background:${col};border-radius:3px"></div><b>${v}%</b></div>`;
+  const totR = Object.values(reasons).reduce((a, b) => a + b, 0);
+  const top = Object.entries(qcount).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const flags = groups.filter(g => stat[g].n >= 3 && pct(stat[g].ok, stat[g].n) < 50);
+  body.innerHTML = `<div class="row" style="align-items:flex-start;gap:16px">
+    <div class="card" style="flex:2 1 520px;min-width:0"><h2>Did corrections fix it?</h2>
+      <p class="mutedtxt" style="margin-top:-6px">For each skill: share of the ${started.length} students who started that missed it on the test, and share of reassessment questions on it answered right.</p>
+      <div class="row mutedtxt" style="margin-bottom:8px"><span class="row" style="gap:6px"><i style="width:12px;height:12px;background:#E07A2E;display:inline-block;border-radius:2px"></i>Missed on test</span>
+        <span class="row" style="gap:6px"><i style="width:12px;height:12px;background:var(--blue-dk);display:inline-block;border-radius:2px"></i>Right on reassessment</span></div>
+      ${groups.map(g => `<div style="display:grid;grid-template-columns:minmax(150px,240px) 1fr;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)">
+        <div><b>${esc(g)}</b> · ${esc(c.groups[g])}</div>
+        <div>${bar(pct(stat[g].missed, started.length), "#E07A2E")}${bar(pct(stat[g].ok, stat[g].n), "var(--blue-dk)")}</div></div>`).join("")}
+      ${flags.length ? `<div class="err" style="background:var(--orange-lt);color:#9A3E00">Reteach flag: ${flags.map(g => esc(g)).join(", ")} ${flags.length > 1 ? "are" : "is"} under 50% right on the reassessment.</div>` : ""}
+    </div>
+    <div class="card" style="flex:1 1 300px;min-width:0"><h2>Why students missed</h2>
+      ${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([r, n]) => `<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span>${esc(r)}</span><b>${pct(n, totR)}%</b></div>
+        <div class="meter"><i style="width:${pct(n, totR)}%;background:var(--blue-dk)"></i></div></div>`).join("") || `<p class="mutedtxt">No feedback yet.</p>`}
+      <h2 style="margin-top:18px">Most-missed questions</h2>
+      ${top.map(([k, n]) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${k.startsWith("mc:") ? "MC " + k.slice(3) : "FRQ " + k.slice(4)}</span><span class="mutedtxt">${n} of ${started.length} students</span></div>`).join("")}
+    </div></div>`;
+}
+
+async function corrStudent(id) {
+  const T = S.corr.test, c = T.content;
+  let d; try { d = await rpc("apc_t_student", { p_password: S.pw, p_test: T.id, p_student: id }); } catch (e) { return alertBox(e.message); }
+  const keys = [...d.missed_mc.map(q => "mc:" + q), ...d.missed_frq.map(x => "frq:" + x)];
+  const frqSlots = (d.slots || []).filter(s => s.startsWith("frq:"));
+  const mcSlots = (d.slots || []).filter(s => !s.startsWith("frq:"));
+  const ov = document.createElement("div"); ov.className = "overlay";
+  ov.innerHTML = `<div class="modal">
+    <h2><span>${esc(d.name)} · ${esc(SL(d.section))} · ${esc(T.title)}</span><button class="x" id="cl">×</button></h2>
+    <p class="mutedtxt" style="margin-top:-6px">FRQ version ${esc(d.version)} · started ${fmtDT(d.started_at)}${d.completed_at ? " · finished " + fmtDT(d.completed_at) : ""}</p>
+    <div class="row" style="margin-bottom:10px"><b>${d.total ? `Reassessment ${d.correct} of ${d.total} (needs ${d.need})` : "Reassessment not started"}</b> · attempt ${d.attempt}
+      ${d.passed ? `<span class="tag" style="background:var(--good-lt);color:var(--good)">Complete${d.override ? " (by you)" : ""}</span>` : ""}</div>
+    <h3>Feedback and reflections</h3>
+    <div class="scroll"><table class="t"><thead><tr><th>Question</th><th>Reason</th><th>Picked</th><th>Next time I will…</th></tr></thead><tbody>
+      ${keys.map(k => { const w = d.work[k] || {}; return `<tr><td>${k.startsWith("mc:") ? "MC " + k.slice(3) : "FRQ " + k.slice(4)}</td>
+        <td>${esc(w.reason || "—")}</td><td>${esc(w.choice || "")}</td><td>${esc(w.reflection || "")}</td></tr>`; }).join("")}</tbody></table></div>
+    ${mcSlots.length ? `<h3 style="margin-top:16px">Multiple-choice reassessment</h3>
+      <p>${mcSlots.map(s => { const r = d.results[s] || {}; return `<span class="tag ${r.correct ? "" : ""}" style="background:${r.correct ? "var(--good-lt)" : r.tries ? "var(--bad-lt)" : "#EEF1F4"};color:${r.correct ? "var(--good)" : r.tries ? "var(--bad)" : "var(--muted)"}">${esc(s)} ${r.correct ? "✓" : r.tries ? "✗" : "·"}${r.tries > 1 ? " (" + r.tries + " tries)" : ""}</span>`; }).join(" ")}</p>` : ""}
+    ${frqSlots.length ? `<h3 style="margin-top:16px">Free-response self-scores</h3>
+      ${frqSlots.map(s => (((d.results[s] || {}).answers) || []).map(a => `<div class="card" style="padding:10px 12px;margin-bottom:8px">
+        <div class="row" style="justify-content:space-between"><b>FRQ ${esc(s.slice(4))} · Version ${esc(a.version)}</b>
+        <span class="${a.ok ? "good" : a.ok === false ? "bad" : "mutedtxt"}">${a.ok ? "Scored 1" : a.ok === false ? "Scored 0" : "Not scored yet"}</span></div>
+        <div style="white-space:pre-wrap;margin-top:4px">${esc(a.text)}</div></div>`).join("") || `<p class="mutedtxt">FRQ ${esc(s.slice(4))}: not attempted yet.</p>`).join("")}` : ""}
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      <button class="btn warn" id="reset">Start this student over</button>
+      ${d.passed && d.override ? `<button class="btn alt" id="unov">Remove "complete"</button>` : !d.passed ? `<button class="btn" id="ov">Mark complete (give ${CORR_PTS} points)</button>` : ""}
+    </div><div id="cerr"></div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.querySelector("#cl").onclick = close; ov.onclick = e => { if (e.target === ov) close(); };
+  const act = async (fn, args, msg) => { try { S.corr = await rpc(fn, { p_password: S.pw, p_test: T.id, p_student: id, ...args }); close(); renderCorr(); alertBox(msg, true); }
+    catch (e) { ov.querySelector("#cerr").innerHTML = `<div class="err">${esc(e.message)}</div>`; } };
+  const rb = ov.querySelector("#reset");
+  rb.onclick = () => { if (rb.dataset.sure) return act("apc_t_reset", {}, `${d.name} can start over.`);
+    rb.dataset.sure = 1; rb.textContent = "Click again to delete their corrections"; };
+  const ob = ov.querySelector("#ov"); if (ob) ob.onclick = () => act("apc_t_override", { p_on: true }, `${d.name} marked complete.`);
+  const ub = ov.querySelector("#unov"); if (ub) ub.onclick = () => act("apc_t_override", { p_on: false }, `Removed "complete" for ${d.name}.`);
+}
+
+async function renderEmailSetup() {
+  const box = document.getElementById("ebody");
+  let s; try { s = await rpc("apc_t_digest_status", { p_password: S.pw }); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  box.innerHTML = `
+    ${s.set_up ? `<div class="ok">Email key created ${fmtDT(s.created_at)}.${s.last_run ? " Last email check: " + fmtDT(s.last_run) + "." : " No email check has run yet."}</div>` : ""}
+    <p>Once a day at about 4:00 PM, GitHub checks for students who finished their corrections since the last email and sends you one summary. No email on days nobody finishes.</p>
+    <ol>
+      <li>Click <b>${s.set_up ? "Make a new email key" : "Create email key"}</b> and copy the key${s.set_up ? " (this replaces the old one)" : ""}.</li>
+      <li>In GitHub, open this repository → <b>Settings → Secrets and variables → Actions → New repository secret</b>. Name it <code>CORRECTIONS_EMAIL_KEY</code> and paste the key.</li>
+      <li>Add two more secrets the same way: <code>RESEND_API_KEY</code> (from your free Resend account) and <code>TEACHER_EMAIL</code> (the address you signed up to Resend with).</li>
+      <li>In GitHub → <b>Actions → Daily corrections email → Run workflow</b> to send a test.</li>
+    </ol>
+    <button class="btn" id="mk">${s.set_up ? "Make a new email key" : "Create email key"}</button><div id="keyout"></div>`;
+  document.getElementById("mk").onclick = async () => {
+    try { const r = await rpc("apc_t_digest_setup", { p_password: S.pw });
+      document.getElementById("keyout").innerHTML = `<p>Copy this now. It won't be shown again:</p><div class="row"><input type="text" readonly value="${esc(r.secret)}" style="width:min(520px,100%);font-family:ui-monospace,Menlo,monospace" id="kv"><button class="btn alt" id="cp">Copy</button></div>`;
+      document.getElementById("cp").onclick = () => { const i = document.getElementById("kv"); i.select(); navigator.clipboard && navigator.clipboard.writeText(i.value); };
+    } catch (e) { document.getElementById("keyout").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   };
 }
 

@@ -86,6 +86,9 @@
   .ghead b{font-size:1.08rem;color:var(--blue-dk)} .ghead small{display:block;color:var(--muted);font-weight:600}
   .gscore{text-align:right;min-width:78px} .gscore b{font-size:1.35rem;display:block;color:var(--ink)} .gscore small{color:var(--muted)}
   .chip.done{background:var(--good-lt);color:var(--good)} .chip.tag{background:#F1ECFA;color:#5B3A99}
+  .corrbox{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 18px;padding:14px 16px;border:2px solid var(--orange);border-radius:14px;background:var(--orange-lt);color:var(--ink);text-decoration:none}
+  .corrbox span{color:var(--muted);font-size:.92rem} .corrbox span.btn{color:#fff;font-size:1rem;background:#B84A00}
+  .corrbox.done{border-color:var(--good);background:var(--good-lt)}
 
   /* Assignment view */
   .topbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 12px;margin:-10px 0 8px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line)}
@@ -358,7 +361,9 @@ function showPin(id, name, section) {
       busy = true;
       try {
         const r = await rpc("aps_login", { p_student_id: id, p_pin: pin });
-        state.token = r.token; store.set(TOKEN_KEY, r.token); document.onkeydown = null; showList();
+        state.token = r.token; store.set(TOKEN_KEY, r.token); document.onkeydown = null;
+        if (new URLSearchParams(location.search).get("next") === "corrections.html") { location.href = "corrections.html"; return; }
+        showList();
       } catch (e) {
         if (e.message === "__handled") return;
         document.getElementById("perr").innerHTML = `<div class="err">${esc(e.message)}</div>`;
@@ -433,6 +438,20 @@ async function showList() {
       <button class="btn alt" id="share">Get parent link</button></div>`}`;
   const sh = document.getElementById("share"); if (sh) sh.onclick = () => shareParent(false);
   app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
+  if (!d.is_test) corrBanner();
+}
+
+// Test corrections: a banner at the top of the list when corrections are open for this student's class
+async function corrBanner() {
+  let h; try { h = await rpc("apc_student_home", { p_token: state.token }); } catch (e) { return; }
+  if (!h || !h.tests || !h.tests.length || document.getElementById("corrbox")) return;
+  const t = h.tests[0], done = h.tests.every(x => x.status === "complete");
+  const box = document.createElement("a");
+  box.id = "corrbox"; box.href = "corrections.html"; box.className = "corrbox" + (done ? " done" : "");
+  box.innerHTML = done
+    ? `<div><b>✅ ${esc(t.title)} corrections complete</b><br><span>You earned your 15 points back.</span></div>`
+    : `<div><b>📝 ${esc(h.tests.length > 1 ? "Test" : t.title)} corrections are open</b><br><span>Fix what you missed and earn 15 points back.</span></div><span class="btn">${t.status === "not_started" ? "Start" : "Continue"}</span>`;
+  const sub = app.querySelector("p.sub"); if (sub) sub.after(box); else app.prepend(box);
 }
 
 // Current / Upcoming / Past sections (used by the student list and the parent view)
