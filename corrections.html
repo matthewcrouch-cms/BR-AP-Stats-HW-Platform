@@ -164,9 +164,10 @@ function route(d) {
 // ---------------- STEP 1: WHAT DID YOU MISS ----------------
 function pickView() {
   const c = S.content, n = c.mc.length, parts = c.frq.parts;
-  const pick = { mc: new Set(), frq: new Set(), version: null };
+  const versions = c.frq.versions || ["A", "B"];          // tests with one free-response version skip the version question
+  const pick = { mc: new Set(), frq: new Set(), version: versions.length === 1 ? versions[0] : null };
   const draw = () => {
-    const needV = pick.frq.size > 0;
+    const needV = pick.frq.size > 0 && versions.length > 1;
     app.innerHTML = `
       <div class="step">Step 1 of 3 · ${esc(S.test.title)}</div>
       <h1>Which questions did you miss?</h1>
@@ -176,8 +177,8 @@ function pickView() {
           ${Array.from({ length: n }, (_, i) => i + 1).map(q => `<button class="tog ${pick.mc.has(q) ? "on" : ""}" data-mc="${q}" aria-pressed="${pick.mc.has(q)}">${q}</button>`).join("")}
         </div></div>
       ${parts.length ? `<div class="card"><div class="spread"><h2 style="margin:0">Free response parts</h2>
-          <div class="row"><span style="color:var(--muted)">I took</span>
-            ${["A","B"].map(v => `<button class="tog pill ${pick.version === v ? "sel" : ""}" data-v="${v}" aria-pressed="${pick.version === v}">Version ${v}</button>`).join("")}</div></div>
+          <div class="row" ${versions.length > 1 ? "" : 'style="display:none"'}><span style="color:var(--muted)">I took</span>
+            ${versions.map(v => `<button class="tog pill ${pick.version === v ? "sel" : ""}" data-v="${v}" aria-pressed="${pick.version === v}">Version ${v}</button>`).join("")}</div></div>
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(52px,1fr));margin-top:12px">
           ${parts.map(p => `<button class="tog ${pick.frq.has(p) ? "on" : ""}" data-frq="${p}" aria-pressed="${pick.frq.has(p)}">${p}</button>`).join("")}
         </div>
@@ -224,7 +225,7 @@ function feedbackView(idx) {
   const mc = isMC ? c.mc.find(m => m.q === +key.slice(3)) : null;
   const part = isMC ? null : key.slice(4);
   const fb = isMC ? null : c.frq.feedback[S.prog.version][part];
-  const label = isMC ? `Multiple choice ${mc.q}` : `Free response ${part} (Version ${S.prog.version})`;
+  const label = isMC ? `Multiple choice ${mc.q}` : `Free response ${part}` + ((c.frq.versions || ["A", "B"]).length > 1 ? ` (Version ${S.prog.version})` : "");
   const draw = () => {
     const reflect = (document.getElementById("reflect") || {}).value ?? saved.reflection ?? "";
     let feedback = "";
