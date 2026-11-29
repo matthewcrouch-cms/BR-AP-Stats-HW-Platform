@@ -308,23 +308,26 @@ async function showNames(section, note) {
   app.innerHTML = `
     <button class="crumb" id="chg">← Change class (${esc(store.get(LABEL_KEY) || section)})</button>
     <h1>Who are you?</h1>
-    <p class="sub">Tap your name, then enter your 4-digit PIN.</p>
+    <p class="sub">Type the first few letters of your first name, tap your name, then enter your 4-digit PIN.</p>
     ${note ? `<div class="banner">${esc(note)}</div>` : ""}
-    ${list.length > 8 ? `<input id="find" class="find" type="text" placeholder="Type your first name…" autocomplete="off" autocapitalize="words" spellcheck="false">` : ""}
-    <div class="names">${list.map(s => `<button data-id="${s.id}">${esc(s.name)}</button>`).join("")}</div>
+    ${list.length ? `<input id="find" class="find" type="text" placeholder="Type your first name…" autocomplete="off" autocapitalize="words" spellcheck="false">` : ""}
+    <div class="names">${list.map(s => `<button data-id="${s.id}" hidden>${esc(s.name)}</button>`).join("")}</div>
     <p class="center" id="nomatch" hidden>No match. Check the spelling, or ask your teacher.</p>
     ${list.length ? "" : `<p class="center">No students in this class yet. Ask your teacher.</p>`}`;
-  // Type-to-filter: shows only names that start with what the student types (first or last name)
+  // Names stay hidden until the student types at least 2 letters; then only names whose first name starts with them show
   const find = document.getElementById("find");
   if (find) {
     const btns = [...app.querySelectorAll(".names button")];
+    const firstWords = t => { const w = t.toLowerCase().split(/\s+/); if (w.length > 1 && /^.\.$/.test(w[w.length - 1])) w.pop(); return w; };   // ignore the last initial
     find.oninput = () => {
       const q = find.value.trim().toLowerCase(); let shown = 0;
-      btns.forEach(b => { const ok = !q || b.textContent.toLowerCase().split(/\s+/).some(w => w.startsWith(q)) || b.textContent.toLowerCase().startsWith(q);
-                          b.hidden = !ok; if (ok) shown++; });
-      document.getElementById("nomatch").hidden = shown > 0;
+      btns.forEach(b => { const t = b.textContent.toLowerCase();
+        const ok = q.length >= 2 && (t.startsWith(q) || firstWords(b.textContent).some(w => w.startsWith(q)));
+        b.hidden = !ok; if (ok) shown++; });
+      document.getElementById("nomatch").hidden = shown > 0 || q.length < 2;
     };
     find.onkeydown = e => { if (e.key === "Enter") { const vis = btns.filter(b => !b.hidden); if (vis.length === 1) vis[0].click(); } };
+    setTimeout(() => find.focus(), 0);
   }
   document.getElementById("chg").onclick = () => { store.del(SECTION_KEY); const t = store.get(TEACHER_KEY); showLogin(undefined, t ? +t : undefined); };
   app.querySelectorAll(".names button").forEach(b =>
