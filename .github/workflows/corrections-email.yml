@@ -1,0 +1,32 @@
+name: Daily corrections email
+
+# Once a day at about 4:00 PM Eastern, email the teacher a list of students who finished
+# their test corrections since the last email. No email on days nobody finishes.
+# GitHub runs schedules in UTC, so this runs at both 20:00 and 21:00 UTC and the script
+# only sends during the 4 PM hour in New York (works across daylight saving time).
+on:
+  schedule:
+    - cron: "0 20 * * *"
+    - cron: "0 21 * * *"
+  workflow_dispatch: {}   # "Run workflow" button: sends a test email right away
+
+permissions:
+  contents: read
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Send the daily email
+        run: node scripts/corrections-email.mjs
+        env:
+          CORRECTIONS_EMAIL_KEY: ${{ secrets.CORRECTIONS_EMAIL_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TEACHER_EMAIL: ${{ secrets.TEACHER_EMAIL }}
+          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+          DASHBOARD_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/teacher.html
