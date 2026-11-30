@@ -171,8 +171,19 @@ function wireSecPicker(cb) {
   const el = document.getElementById("secpick");
   if (el) { el.value = S.sec; el.onchange = () => { S.sec = el.value; ss.set("aps_tsec", S.sec); cb(); }; }
 }
+// The assignment students are working on now: open with the soonest due date still ahead;
+// if nothing is due ahead, the one that was due most recently; if nothing has opened yet, the first one.
+function currentAssignment() {
+  const now = Date.now(), as = S.data.assignments;
+  const ref = a => Object.values(a.dates || {})[0];
+  const opened = as.filter(a => { const d = ref(a); return d && new Date(d.opens).getTime() <= now; });
+  const ahead = opened.filter(a => new Date(ref(a).due).getTime() >= now).sort((x, y) => new Date(ref(x).due) - new Date(ref(y).due) || x.sort - y.sort);
+  if (ahead.length) return ahead[0];
+  const past = opened.sort((x, y) => new Date(ref(y).due) - new Date(ref(x).due) || y.sort - x.sort);
+  return past[0] || as[0] || null;
+}
 function unitPicker() {
-  const us = units(); if (!S.unit || !us.includes(S.unit)) S.unit = us[us.length - 1] || null;
+  const us = units(); if (!S.unit || !us.includes(S.unit)) { const c = currentAssignment(); S.unit = c && us.includes(c.unit) ? c.unit : us[us.length - 1] || null; }
   return us.length > 1 ? `<select id="unitpick">${us.map(u => `<option value="${esc(u)}" ${u === S.unit ? "selected" : ""}>Unit ${esc(u)}</option>`).join("")}</select>` : "";
 }
 function wireUnitPicker(cb) { const el = document.getElementById("unitpick"); if (el) el.onchange = () => { S.unit = el.value; cb(); }; }
@@ -367,7 +378,7 @@ function showAns(v, part) {
 }
 function renderInsights() {
   const as = S.data.assignments; if (!as.length) { app.innerHTML = `<div class="card">No assignments yet.</div>`; return; }
-  if (!S.insightA || !as.find(a => a.id === S.insightA)) S.insightA = as[as.length - 1].id;
+  if (!S.insightA || !as.find(a => a.id === S.insightA)) S.insightA = (currentAssignment() || as[as.length - 1]).id;
   const a = as.find(x => x.id === S.insightA), ids = new Set(activeStudents().map(s => s.id));
   const rows = a.parts.map(p => {
     const sts = S.data.states.filter(s => s.p === p.id && ids.has(s.s));
