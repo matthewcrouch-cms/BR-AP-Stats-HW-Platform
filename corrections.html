@@ -135,6 +135,8 @@ async function home() {
       <p><a class="btn alt" style="display:inline-flex;align-items:center;text-decoration:none" href="index.html">Back to homework</a></p>`;
     return;
   }
+  const want = new URLSearchParams(location.search).get("test");   // from the Test corrections tab
+  if (want && ts.some(t => t.id === want)) return openTest(want);
   if (ts.length === 1) return openTest(ts[0].id);
   app.innerHTML = `<h1>Test corrections</h1><p class="sub">Pick a test.</p>
     <div class="tests">${ts.map(t => `<button class="tcard" data-id="${esc(t.id)}"><b>${esc(t.title)}</b>${chip(t.status)}</button>`).join("")}</div>`;
