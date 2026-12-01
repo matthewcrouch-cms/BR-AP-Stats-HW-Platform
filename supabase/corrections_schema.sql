@@ -72,6 +72,17 @@ alter table apc_progress add column if not exists is_test boolean not null defau
 
 create table if not exists apc_settings (k text primary key, v jsonb);
 
+-- Two stages (Dec 2026): multiple choice first, then free response
+alter table apc_progress add column if not exists mc_done boolean not null default false;   -- stage 1 finished
+alter table apc_progress add column if not exists frq_set boolean not null default false;   -- student has entered their FRQ parts
+do $$ begin
+  if not exists (select 1 from apc_settings where k = 'two_stage_migrated') then
+    -- students who started before the change already entered both lists
+    update apc_progress set frq_set = true, mc_done = (slots is not null or cardinality(missed_mc) = 0);
+    insert into apc_settings (k, v) values ('two_stage_migrated', to_jsonb(now()));
+  end if;
+end $$;
+
 -- AP Classroom results uploaded by the teacher: each student's chosen letter per question, in test order
 create table if not exists apc_prefill (
   test_id      text not null references apc_tests(id) on delete cascade,
@@ -139,14 +150,22 @@ create or replace function apc__frq_versions(p_taken text) returns text[] langua
 $$;
 
 -- Summary of one student's progress (what the student page and dashboard both show)
+-- Stages: 'mc' (feedback + reassessment on multiple choice), 'frq' (pick parts, feedback, reassessment), 'done' (result / retries)
 create or replace function apc__summary(r apc_progress) returns jsonb language plpgsql stable as $$
 declare
   n int := coalesce(jsonb_array_length(r.slots), 0);
-  c int := 0; s text; nitems int; ndone int; can boolean := false; res jsonb; vers text[];
+  c int := 0; s text; can boolean := false; res jsonb; vers text[];
   groups jsonb := '{}'; g text;
+  mc_work boolean; frq_work boolean; frq_added boolean; both_done boolean; stage text; st text;
+  nitems int; ndone int;
 begin
-  nitems := coalesce(array_length(r.missed_mc, 1), 0) + coalesce(array_length(r.missed_frq, 1), 0);
-  select count(*) into ndone from jsonb_object_keys(r.work);
+  mc_work := not exists (select 1 from unnest(r.missed_mc) q where not r.work ? ('mc:' || q));
+  frq_work := not exists (select 1 from unnest(r.missed_frq) q where not r.work ? ('frq:' || q));
+  frq_added := cardinality(r.missed_frq) = 0 or exists (select 1 from jsonb_array_elements_text(coalesce(r.slots, '[]')) x where x like 'frq:%');
+  both_done := r.mc_done and r.frq_set and frq_added and not r.attempt_open;
+  stage := case when r.attempt >= 2 then 'done'
+                when not (mc_work and r.mc_done) then 'mc'
+                when not both_done then 'frq' else 'done' end;
   if r.slots is not null then
     for s in select jsonb_array_elements_text(r.slots) loop
       res := r.results -> s;
@@ -157,7 +176,6 @@ begin
           if coalesce(jsonb_array_length(res -> 'answers'), 0) < array_length(vers, 1) then can := true; end if;
         else can := true; end if;
       end if;
-      -- per skill group: [correct, total]
       if s like 'frq:%' then
         select i.grp into g from apc_items i where i.test_id = r.test_id and i.kind = 'frq' and i.part = substr(s, 5) limit 1;
       else
@@ -169,36 +187,60 @@ begin
         coalesce((groups -> g ->> 1)::int, 0) + 1));
     end loop;
   end if;
+  -- feedback counts for the stage the student is in
+  if stage = 'mc' then
+    nitems := cardinality(r.missed_mc);
+    select count(*) into ndone from unnest(r.missed_mc) q where r.work ? ('mc:' || q);
+  else
+    nitems := cardinality(r.missed_frq);
+    select count(*) into ndone from unnest(r.missed_frq) q where r.work ? ('frq:' || q);
+  end if;
+  st := case
+    when r.passed then 'complete'
+    when stage = 'mc' then case when not mc_work then 'feedback' else 'reassess' end
+    when stage = 'frq' then case when not r.frq_set then 'frq' when not frq_work then 'feedback' else 'reassess' end
+    when r.attempt_open then 'reassess'
+    when n = 0 then 'none'                -- listed no misses at all: nothing to correct, no points
+    when can then 'retry' else 'stuck' end;
   return jsonb_build_object(
-    'items', nitems, 'feedback_done_count', ndone, 'feedback_done', r.feedback_done,
+    'stage', stage, 'mc_done', r.mc_done, 'frq_set', r.frq_set,
+    'items', nitems, 'feedback_done_count', ndone,
+    'feedback_done', case when stage = 'mc' then mc_work else frq_work end,
     'attempt', r.attempt, 'attempt_open', r.attempt_open,
     'correct', c, 'total', n, 'need', case when n > 0 then apc__need(n) else null end,
     'passed', r.passed, 'override', r.override, 'completed_at', r.completed_at,
-    'can_retry', (not r.passed and not r.attempt_open and r.attempt > 0 and can),
-    'stuck', (not r.passed and not r.attempt_open and r.attempt > 0 and not can),
-    'groups', groups,
-    'status', case
-       when r.passed then 'complete'
-       when not r.feedback_done then 'feedback'
-       when r.attempt = 0 or r.attempt_open then 'reassess'
-       when can then 'retry'
-       else 'stuck' end);
+    'can_retry', (not r.passed and both_done and n > 0 and can),
+    'stuck', (not r.passed and both_done and n > 0 and not can),
+    'groups', groups, 'status', st);
 end $$;
 
--- Close the current attempt when every item in it is done; mark passed if the bar is met
-create or replace function apc__maybe_close(p_test text, p_student bigint) returns void language plpgsql as $$
+-- Both stages finished: pass if the combined score meets the bar (listing no misses at all earns nothing)
+create or replace function apc__evaluate(p_test text, p_student bigint) returns void language plpgsql as $$
 declare r apc_progress; sm jsonb;
+begin
+  select * into r from apc_progress where test_id = p_test and student_id = p_student for update;
+  if r.passed then return; end if;
+  sm := apc__summary(r);
+  if coalesce((sm ->> 'total')::int, 0) > 0 and (sm ->> 'correct')::int >= (sm ->> 'need')::int then
+    update apc_progress set passed = true, completed_at = now(), updated_at = now()
+     where test_id = p_test and student_id = p_student;
+  end if;
+end $$;
+
+-- Close the current attempt when every item in it is done. After stage 1 this only marks multiple choice done;
+-- once both stages are in, it checks the combined score.
+create or replace function apc__maybe_close(p_test text, p_student bigint) returns void language plpgsql as $$
+declare r apc_progress;
 begin
   select * into r from apc_progress where test_id = p_test and student_id = p_student for update;
   if not r.attempt_open then return; end if;
   if exists (select 1 from jsonb_array_elements_text(r.pending) x
              where not (r.done_now ? x)) then return; end if;
-  update apc_progress set attempt_open = false, updated_at = now()
+  update apc_progress set attempt_open = false, mc_done = true, updated_at = now()
    where test_id = p_test and student_id = p_student returning * into r;
-  sm := apc__summary(r);
-  if (sm ->> 'correct')::int >= (sm ->> 'need')::int then
-    update apc_progress set passed = true, completed_at = now(), updated_at = now()
-     where test_id = p_test and student_id = p_student;
+  if r.frq_set and (cardinality(r.missed_frq) = 0
+      or exists (select 1 from jsonb_array_elements_text(r.slots) x where x like 'frq:%')) then
+    perform apc__evaluate(p_test, p_student);
   end if;
 end $$;
 
@@ -241,6 +283,7 @@ begin
   return apc__state(p_test, me.student_id);
 end $$;
 
+-- Stage 1: the student's multiple-choice misses (from the teacher's upload when there is one)
 create or replace function apc_start(p_token text, p_test text, p_version text, p_mc int[], p_frq text[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare me record; t apc_tests; nmc int; parts jsonb;
@@ -259,11 +302,59 @@ begin
   -- If the teacher uploaded AP Classroom results, those decide the multiple-choice misses
   select coalesce(f.missed_mc, p_mc) into p_mc from (select 1) one
     left join apc_prefill f on f.test_id = p_test and f.student_id = me.student_id;
-  if cardinality(p_mc) + cardinality(p_frq) = 0 then raise exception 'Tap at least one question you missed.'; end if;
-  insert into apc_progress (test_id, student_id, student_name, section, is_test, version, missed_mc, missed_frq)
+  insert into apc_progress (test_id, student_id, student_name, section, is_test, version, missed_mc, missed_frq, mc_done, frq_set)
   values (p_test, me.student_id, me.student_name, me.section, me.is_test, coalesce(p_version, 'A'),
           coalesce((select array_agg(distinct q order by q) from unnest(p_mc) q), '{}'),
-          coalesce((select array_agg(distinct q order by q) from unnest(p_frq) q), '{}'));
+          coalesce((select array_agg(distinct q order by q) from unnest(p_frq) q), '{}'),
+          cardinality(p_mc) = 0, cardinality(p_frq) > 0);
+  return apc__state(p_test, me.student_id);
+end $$;
+
+-- Stage 2: after multiple choice is done, the student enters the free response parts they missed (can be none)
+create or replace function apc_set_frq(p_token text, p_test text, p_version text, p_frq text[]) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me record; t apc_tests; r apc_progress; parts jsonb; nver int;
+begin
+  select * into me from apc__student(p_token);
+  if not apc__is_open(p_test, me.section) then raise exception 'These corrections are not open for your class.'; end if;
+  select * into t from apc_tests where id = p_test;
+  select * into r from apc_progress where test_id = p_test and student_id = me.student_id for update;
+  if r.test_id is null then raise exception 'Start your corrections first.'; end if;
+  if not r.mc_done then raise exception 'Finish the multiple choice part first.'; end if;
+  if r.frq_set then raise exception 'You already entered your free response parts.'; end if;
+  parts := t.content -> 'frq' -> 'parts';
+  nver := coalesce(jsonb_array_length(t.content -> 'frq' -> 'versions'), 2);
+  p_frq := coalesce(p_frq, '{}');
+  if exists (select 1 from unnest(p_frq) q where not parts ? q) then raise exception 'Unknown free response part.'; end if;
+  if nver = 1 then p_version := t.content -> 'frq' -> 'versions' ->> 0; end if;
+  if cardinality(p_frq) > 0 and coalesce(p_version, '') not in ('A','B') then raise exception 'Pick which free response version you took.'; end if;
+  update apc_progress set missed_frq = coalesce((select array_agg(distinct q order by q) from unnest(p_frq) q), '{}'),
+         version = coalesce(p_version, version), frq_set = true, updated_at = now()
+   where test_id = p_test and student_id = me.student_id;
+  if cardinality(p_frq) = 0 then perform apc__evaluate(p_test, me.student_id); end if;
+  return apc__state(p_test, me.student_id);
+end $$;
+
+-- Go back and fix a list: stage 1 (before its reassessment) starts over; stage 2 (before its reassessment) resets only free response
+create or replace function apc_restart(p_token text, p_test text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me record; r apc_progress;
+begin
+  select * into me from apc__student(p_token);
+  if not apc__is_open(p_test, me.section) then raise exception 'These corrections are not open for your class.'; end if;
+  select * into r from apc_progress where test_id = p_test and student_id = me.student_id for update;
+  if r.test_id is null then return apc__state(p_test, me.student_id); end if;
+  if r.slots is null and not r.passed then
+    delete from apc_progress where test_id = p_test and student_id = me.student_id;
+  elsif r.mc_done and r.frq_set and not r.passed and not r.attempt_open
+        and not exists (select 1 from jsonb_array_elements_text(coalesce(r.slots, '[]')) x where x like 'frq:%') then
+    update apc_progress set missed_frq = '{}', frq_set = false,
+           work = (select coalesce(jsonb_object_agg(k, v), '{}') from jsonb_each(work) w(k, v) where k not like 'frq:%'),
+           updated_at = now()
+     where test_id = p_test and student_id = me.student_id;
+  else
+    raise exception 'You already started the reassessment, so your list is locked. Ask your teacher to start you over.';
+  end if;
   return apc__state(p_test, me.student_id);
 end $$;
 
@@ -292,31 +383,46 @@ begin
   return apc__state(p_test, me.student_id);
 end $$;
 
--- Start (or continue) a reassessment attempt; returns the items to answer now, without keys
+-- Start (or continue) a reassessment; returns the items to answer now, without keys.
+-- Stage 1: multiple-choice items for the skills missed. Stage 2: the missed FRQ parts. Then retries cover anything still wrong.
 create or replace function apc_reassess(p_token text, p_test text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare me record; r apc_progress; sl jsonb := '[]'; pend jsonb := '[]'; s text; res jsonb; vers text[];
-        items jsonb := '[]'; it apc_items; v text; nused int;
+        items jsonb := '[]'; it apc_items; v text; nused int; mc_work boolean; frq_work boolean; frq_added boolean;
 begin
   select * into me from apc__student(p_token);
   if not apc__is_open(p_test, me.section) then raise exception 'These corrections are not open for your class.'; end if;
   select * into r from apc_progress where test_id = p_test and student_id = me.student_id for update;
-  if r.test_id is null or not r.feedback_done then raise exception 'Finish the feedback for every question first.'; end if;
+  if r.test_id is null then raise exception 'Start your corrections first.'; end if;
   if r.passed then return apc__state(p_test, me.student_id) || jsonb_build_object('items', '[]'::jsonb); end if;
   vers := apc__frq_versions(r.version);
+  mc_work := not exists (select 1 from unnest(r.missed_mc) q where not r.work ? ('mc:' || q));
+  frq_work := not exists (select 1 from unnest(r.missed_frq) q where not r.work ? ('frq:' || q));
+  frq_added := cardinality(r.missed_frq) = 0 or exists (select 1 from jsonb_array_elements_text(coalesce(r.slots, '[]')) x where x like 'frq:%');
 
-  if r.slots is null then
-    -- every multiple-choice item in each skill group the student missed, then one slot per missed FRQ part
-    select coalesce(jsonb_agg(i.id order by i.grp, i.ord), '[]') into sl
-      from apc_items i
-     where i.test_id = p_test and i.kind = 'mc'
-       and i.grp in (select distinct (e ->> 'group') from apc_tests t, jsonb_array_elements(t.content -> 'mc') e
-                     where t.id = p_test and (e ->> 'q')::int = any(r.missed_mc));
-    select sl || coalesce(jsonb_agg('frq:' || q order by q), '[]') into sl from unnest(r.missed_frq) q;
-    update apc_progress set slots = sl where test_id = p_test and student_id = me.student_id returning * into r;
-  end if;
-
-  if not r.attempt_open then
+  if not r.mc_done then
+    -- stage 1: every multiple-choice item in each skill group the student missed
+    if not mc_work then raise exception 'Finish the feedback for every question first.'; end if;
+    if r.slots is null then
+      select coalesce(jsonb_agg(i.id order by i.grp, i.ord), '[]') into sl
+        from apc_items i
+       where i.test_id = p_test and i.kind = 'mc'
+         and i.grp in (select distinct (e ->> 'group') from apc_tests t, jsonb_array_elements(t.content -> 'mc') e
+                       where t.id = p_test and (e ->> 'q')::int = any(r.missed_mc));
+      update apc_progress set slots = sl, attempt = 1, attempt_open = true, pending = sl, done_now = '[]', updated_at = now()
+       where test_id = p_test and student_id = me.student_id returning * into r;
+    end if;
+  elsif not r.frq_set then
+    raise exception 'Enter the free response parts you missed first.';
+  elsif not frq_added then
+    -- stage 2: one slot per missed free response part
+    if not frq_work then raise exception 'Finish the feedback for every question first.'; end if;
+    select coalesce(jsonb_agg('frq:' || q order by q), '[]') into sl from unnest(r.missed_frq) q;
+    update apc_progress set slots = coalesce(slots, '[]') || sl, attempt = greatest(attempt, 1), attempt_open = true,
+           pending = sl, done_now = '[]', updated_at = now()
+     where test_id = p_test and student_id = me.student_id returning * into r;
+  elsif not r.attempt_open then
+    -- retry: anything still wrong (FRQ only while an unused version is left)
     for s in select jsonb_array_elements_text(r.slots) loop
       res := r.results -> s;
       if coalesce((res ->> 'correct')::boolean, false) then continue; end if;
@@ -502,12 +608,10 @@ begin
     update apc_progress set passed = true, override = true, completed_at = coalesce(completed_at, now()), updated_at = now()
      where test_id = p_test and student_id = p_student;
   else
+    update apc_progress set override = false, passed = false, completed_at = null, updated_at = now()
+     where test_id = p_test and student_id = p_student returning * into r;
     sm := apc__summary(r);
-    update apc_progress set override = false,
-      passed = coalesce((sm ->> 'correct')::int >= (sm ->> 'need')::int and not attempt_open and attempt > 0, false),
-      completed_at = case when coalesce((sm ->> 'correct')::int >= (sm ->> 'need')::int and not attempt_open and attempt > 0, false) then completed_at end,
-      updated_at = now()
-     where test_id = p_test and student_id = p_student;
+    if (sm ->> 'can_retry')::boolean or (sm ->> 'stuck')::boolean then perform apc__evaluate(p_test, p_student); end if;
   end if;
   return apc_t_overview(p_password, p_test);
 end $$;
@@ -593,10 +697,12 @@ begin
 end $$;
 
 -- ---------- permissions ----------
+revoke all on function apc__evaluate(text, bigint) from public, anon, authenticated;
 revoke all on function apc__need(int), apc__is_open(text, text), apc__frq_versions(text), apc__summary(apc_progress),
   apc__maybe_close(text, bigint), apc__state(text, bigint) from public, anon, authenticated;
 grant execute on function
   apc_student_home(text), apc_get(text, text), apc_start(text, text, text, int[], text[]),
+  apc_set_frq(text, text, text, text[]), apc_restart(text, text),
   apc_save_work(text, text, text, text, text, text), apc_reassess(text, text), apc_submit_mc(text, text, jsonb),
   apc_frq_lock(text, text, text, text), apc_frq_score(text, text, text, boolean),
   apc_t_overview(text, text), apc_t_publish(text, text, text, boolean), apc_t_student(text, text, bigint),

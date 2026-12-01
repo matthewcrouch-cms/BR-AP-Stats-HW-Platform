@@ -897,7 +897,11 @@ async function renderCorr() {
     reassess: `<span class="tag sec" style="margin:0">Reassessment</span>`, not_started: `<span class="tag" style="background:#EEF1F4;color:var(--muted);margin:0">Not started</span>` }[s]);
   const row = s => {
     const p = prog[s.id], k = st(s);
-    const statusHtml = k === "feedback" ? `<span class="tag sec" style="margin:0">Feedback ${p.feedback_done_count} of ${p.items}</span>` : chip(k);
+    const part = p && p.stage === "frq" ? "FRQ" : "MC";
+    const statusHtml = k === "feedback" ? `<span class="tag sec" style="margin:0">${part} feedback ${p.feedback_done_count} of ${p.items}</span>`
+      : k === "reassess" && p.stage !== "done" ? `<span class="tag sec" style="margin:0">${part} check</span>`
+      : k === "frq" ? `<span class="tag sec" style="margin:0">MC done · FRQ next</span>`
+      : k === "none" ? `<span class="tag" style="background:#EEF1F4;color:var(--muted);margin:0">Listed no misses</span>` : chip(k);
     return `<tr>
       <td>${p ? `<button class="linkbtn" data-sid="${s.id}" style="background:none;border:none;color:var(--blue-dk);font-weight:700;padding:0">${esc(s.last)}, ${esc(s.first)}</button>` : `${esc(s.last)}, ${esc(s.first)}`}</td>
       <td>${esc(SL(s.section))}</td><td>${statusHtml}${p && p.override ? ` <span class="mutedtxt">(by you)</span>` : ""}</td>
