@@ -1021,97 +1021,119 @@ function renderUpload(T, C, prog) {
   const nq = T.content.mc.length, keyOf = q => T.content.mc.find(m => m.q === q).key;
   const up = {}; (C.prefill || []).forEach(f => { (up[f.section] ||= []).push(f); });
   const secs = C.publish.map(p => p.section);
-  const U = S.corrUpload && S.corrUpload.test === T.id ? S.corrUpload : (S.corrUpload = { test: T.id, file: null, section: null });
+  const U = S.corrUpload && S.corrUpload.test === T.id ? S.corrUpload : (S.corrUpload = { test: T.id, files: [] });
   const norm = x => String(x || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
-  let html = `
-    ${Object.keys(up).length ? `<div class="ok" style="margin-bottom:10px">${Object.entries(up).map(([sec, rows]) =>
+  const words = x => String(x || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z]+/).filter(Boolean);
+  const sameLast = (a, b) => { const A = words(a), B = words(b); if (!A.length || !B.length) return false;
+    const [sm, lg] = A.length <= B.length ? [A, B] : [B, A]; return sm.every(w => lg.includes(w)); };   // "Estrada" ~ "Estrada Rivera"
+  box.innerHTML = `
+    ${Object.keys(up).length ? `<div class="ok" style="margin-bottom:10px">${Object.entries(up).sort().map(([sec, rows]) =>
         `<div class="row" style="justify-content:space-between"><span><b>${esc(SL(sec))}</b>: results uploaded ${fmtDT(rows.map(r => r.uploaded_at).sort().pop())} for ${rows.length} students</span>
          <button class="btn alt" data-uclear="${esc(sec)}">Remove</button></div>`).join("")}</div>` : ""}
-    <ol style="margin-top:0"><li>In AP Classroom, download the <b>Student Matrix Report</b> for <b>${esc(T.title)}</b>, one section at a time.</li>
-      <li>Choose the file below and check the preview. <b>Nothing is saved until you click Save.</b></li></ol>
-    <div class="row"><input type="file" id="ufile" accept=".csv,text/csv">
-      <label>Section <select id="usec">${secs.map(s => `<option value="${esc(s)}" ${U.section === s ? "selected" : ""}>${esc(SL(s))}</option>`).join("")}</select></label></div>
+    <ol style="margin-top:0"><li>In AP Classroom, download the <b>Student Matrix Report</b> for <b>${esc(T.title)}</b> for each section.</li>
+      <li>Choose all the files at once (hold Ctrl, or ⌘ on a Mac, to pick several). Each file finds its own section.</li>
+      <li>Check the preview. <b>Nothing is saved until you click Save.</b></li></ol>
+    <input type="file" id="ufile" accept=".csv,text/csv" multiple>
     <div id="uprev"></div>`;
-  box.innerHTML = html;
   box.querySelectorAll("[data-uclear]").forEach(b => b.onclick = async () => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Click again to remove"; return; }
     try { S.corr = await rpc("apc_t_upload_clear", { p_password: S.pw, p_test: T.id, p_section: b.dataset.uclear }); renderCorr(); alertBox("Upload removed.", true); }
     catch (e) { alertBox(e.message); }
   });
-  document.getElementById("usec").onchange = e => { U.section = e.target.value; preview(); };
   document.getElementById("ufile").onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    U.file = { name: f.name, rows: parseCSV(await f.text()) }; U.manual = {};
-    const h = U.file.rows[0] || [], ci = h.indexOf("Class");
-    const cls = ci >= 0 && U.file.rows[1] ? U.file.rows[1][ci] : "";
-    const guess = secs.find(s => new RegExp("\\b" + s + "$", "i").test(cls.trim()) || new RegExp("\\b" + SL(s) + "$", "i").test(cls.trim()));
-    if (guess) { U.section = guess; document.getElementById("usec").value = guess; }
+    const fs = [...e.target.files]; if (!fs.length) return;
+    U.files = [];
+    for (const f of fs) {
+      const rows = parseCSV(await f.text()), h = rows[0] || [], ci = h.indexOf("Class");
+      const cls = String(ci >= 0 && rows[1] ? rows[1][ci] : "").trim();
+      const section = secs.find(s => new RegExp("\\b" + s + "$", "i").test(cls) || new RegExp("\\b" + SL(s) + "$", "i").test(cls)) || "";
+      U.files.push({ name: f.name, rows, section, cls, manual: {} });
+    }
+    U.files.sort((a, b) => (a.section || "~").localeCompare(b.section || "~"));
     preview();
   };
-  if (U.file) preview();
+  if (U.files.length) preview();
 
-  function preview() {
-    const out = document.getElementById("uprev"); if (!U.file) { out.innerHTML = ""; return; }
-    U.section = document.getElementById("usec").value;
-    const R = U.file.rows, h = R[0] || [];
-    const col = n => h.indexOf(n);
-    const qs = col("Submitted Late?") + 1;
-    if (!qs || col("Student Last Name") < 0) { out.innerHTML = `<div class="err">This doesn't look like an AP Classroom Student Matrix Report. Download that report and try again.</div>`; return; }
-    const qcols = h.length - qs;
-    if (qcols !== nq) { out.innerHTML = `<div class="err">This file has ${qcols} questions, but ${esc(T.title)} has ${nq}. Check that you downloaded the right test.</div>`; return; }
-    const roster = S.data.students.filter(s => s.active && s.section === U.section);
+  // Check one file against one section's roster
+  function analyze(F) {
+    const R = F.rows, h = R[0] || [], col = n => h.indexOf(n), qs = col("Submitted Late?") + 1;
+    if (!qs || col("Student Last Name") < 0) return { error: "This doesn't look like an AP Classroom Student Matrix Report." };
+    if (h.length - qs !== nq) return { error: `This file has ${h.length - qs} questions, but ${esc(T.title)} has ${nq}. Check that it's the right test.` };
+    if (!F.section) return { error: "Couldn't tell which section this file is for. Pick it from the menu." };
+    const roster = S.data.students.filter(s => s.active && s.section === F.section);
     const used = new Set(); let mismatch = 0;
-    const words = x => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z]+/).filter(Boolean);
-    const sameLast = (a, b) => { const A = words(a), B = words(b); if (!A.length || !B.length) return false;
-      const [sm, lg] = A.length <= B.length ? [A, B] : [B, A]; return sm.every(w => lg.includes(w)); };   // "Estrada" ~ "Estrada Rivera"
-    U.manual = U.manual || {};
     const rows = R.slice(1).map((r, i) => {
       const last = r[col("Student Last Name")], first = r[col("Student First Name")], pref = r[col("Student Preferred Name")];
       const answers = {}; for (let q = 1; q <= nq; q++) { const a = String(r[qs + q - 1] || "").trim().toUpperCase(); answers[q] = /^[A-E]$/.test(a) ? a : "-"; }
       const missed = Object.keys(answers).map(Number).filter(q => answers[q] !== keyOf(q));
       const pts = parseFloat(r[col("Points Earned")]), calc = nq - missed.length;
       const scoreOk = isNaN(pts) || pts === calc; if (!scoreOk) mismatch++;
-      const L = norm(last), F = norm(first), P = norm(pref === "null" ? "" : pref);
-      let s = roster.find(x => norm(x.last) === L && norm(x.first) === F) || (P && roster.find(x => norm(x.last) === L && norm(x.first) === P));
+      const L = norm(last), Fn = norm(first), P = norm(pref === "null" ? "" : pref);
+      let s = roster.find(x => norm(x.last) === L && norm(x.first) === Fn) || (P && roster.find(x => norm(x.last) === L && norm(x.first) === P));
       if (!s) { const byLast = roster.filter(x => norm(x.last) === L); if (byLast.length === 1) s = byLast[0]; }
-      if (!s) { const c = roster.filter(x => sameLast(x.last, last) && (norm(x.first) === F || (P && norm(x.first) === P))); if (c.length === 1) s = c[0]; }
+      if (!s) { const c = roster.filter(x => sameLast(x.last, last) && (norm(x.first) === Fn || (P && norm(x.first) === P))); if (c.length === 1) s = c[0]; }
       let manual = false;
-      if (U.manual[i] !== undefined) { s = U.manual[i] ? roster.find(x => x.id === U.manual[i]) : null; manual = true; }
+      if (F.manual[i] !== undefined) { s = F.manual[i] ? roster.find(x => x.id === F.manual[i]) : null; manual = true; }
       if (s && used.has(s.id)) s = null; if (s) used.add(s.id);
       return { i, s, manual, apName: `${last}, ${first}`, answers, missed, pts, calc, scoreOk };
     });
-    const matched = rows.filter(x => x.s), unmatched = rows.filter(x => !x.s);
-    const missing = roster.filter(s => !used.has(s.id));
-    const pub = C.publish.find(p => p.section === U.section);
+    return { roster, used, rows, mismatch, matched: rows.filter(x => x.s), unmatched: rows.filter(x => !x.s), missing: roster.filter(s => !used.has(s.id)) };
+  }
+
+  function preview() {
+    const out = document.getElementById("uprev"); if (!U.files.length) { out.innerHTML = ""; return; }
+    const count = {}; U.files.forEach(F => { if (F.section) count[F.section] = (count[F.section] || 0) + 1; });
     const ms = x => x.missed.length ? x.missed.map(q => `${q} <span class="mutedtxt">(${x.answers[q] === "-" ? "blank" : x.answers[q]})</span>`).join(", ") : `<span class="good">none</span>`;
-    const note = x => { const p = x.s && prog[x.s.id];
-      if (!p) return "";
-      const same = JSON.stringify(p.missed_mc) === JSON.stringify(x.missed);
-      return same ? `<span class="mutedtxt">Already started; their list matches</span>` : `<span class="bad">Already started with MC ${p.missed_mc.join(", ") || "none"}. Use “Start this student over” so the upload takes effect.</span>`; };
-    out.innerHTML = `
-      <h3 style="margin-top:14px">Preview for ${esc(SL(U.section))} <span class="mutedtxt" style="font-weight:400">· ${esc(U.file.name)}</span></h3>
-      ${mismatch ? `<div class="err">⚠ ${mismatch} student${mismatch > 1 ? "s'" : "'s"} AP Classroom score doesn't match the answer key here. The question order or the key may be off, so don't save this file. Send it to Claude to check.</div>`
-                 : `<div class="ok">✓ Every student's AP Classroom score matches the answer key, so the questions line up.</div>`}
-      <p>${matched.length} of ${rows.length} students in the file matched your ${esc(SL(U.section))} roster.${unmatched.length ? ` <b class="bad">Not matched: ${unmatched.map(x => esc(x.apName)).join("; ")}</b> Pick the right student for each in the table below, or leave them unmatched.` : ""}
-        ${missing.length ? `<br><span class="mutedtxt">On your roster but not in the file (they'll tap their own questions): ${missing.map(s => esc(s.first + " " + s.last)).join(", ")}</span>` : ""}</p>
-      <div class="scroll"><table class="t"><thead><tr><th>Student</th><th>AP Classroom name</th><th class="c">Score</th><th>Missed MC (their answer)</th><th>Note</th></tr></thead><tbody>
-        ${rows.map(x => `<tr><td>${x.s && !x.manual ? esc(x.s.last + ", " + x.s.first) : `<select data-man="${x.i}" aria-label="Match ${esc(x.apName)} to a student">
-            <option value="">${x.s ? "No match" : "No match: pick a student…"}</option>
-            ${roster.filter(r => r === x.s || !used.has(r.id)).map(r => `<option value="${r.id}" ${x.s === r ? "selected" : ""}>${esc(r.last + ", " + r.first)}</option>`).join("")}</select>`}</td><td>${esc(x.apName)}</td>
-          <td class="c ${x.scoreOk ? "" : "bad"}">${isNaN(x.pts) ? x.calc : x.pts} / ${nq}</td><td>${ms(x)}</td><td>${note(x)}</td></tr>`).join("")}
-      </tbody></table></div>
-      <div class="row" style="margin-top:12px;justify-content:space-between">
-        <span class="mutedtxt">${pub && pub.open ? `${esc(SL(U.section))} is published, so students see their filled-in list as soon as you save.` : `${esc(SL(U.section))} isn't published yet, so students won't see anything until you publish.`}</span>
-        <button class="btn" id="usave" ${mismatch || !matched.length ? "disabled" : ""}>Save for ${esc(SL(U.section))} (${matched.length} students)</button></div>`;
-    out.querySelectorAll("[data-man]").forEach(sel => sel.onchange = () => { U.manual[+sel.dataset.man] = sel.value ? +sel.value : null; preview(); });
+    const note = x => { const p = x.s && prog[x.s.id]; if (!p) return "";
+      return JSON.stringify(p.missed_mc) === JSON.stringify(x.missed) ? `<span class="mutedtxt">Already started; their list matches</span>`
+        : `<span class="bad">Already started with MC ${p.missed_mc.join(", ") || "none"}. Use “Start this student over” so the upload takes effect.</span>`; };
+    const results = U.files.map((F, fi) => {
+      const A = analyze(F);
+      if (!A.error && count[F.section] > 1) A.error = `More than one file is set to ${esc(SL(F.section))}. Change the section on one of them.`;
+      const ready = !A.error && !A.mismatch && A.matched.length > 0;
+      const pub = C.publish.find(p => p.section === F.section);
+      const problems = A.error || A.mismatch || (A.unmatched && A.unmatched.length);
+      const status = A.error ? `<span class="bad">Can't save: ${A.error}</span>`
+        : A.mismatch ? `<span class="bad">⚠ ${A.mismatch} score${A.mismatch > 1 ? "s don't" : " doesn't"} match the answer key, so this section won't be saved. Send the file to Claude to check.</span>`
+        : `<span class="good">✓ Scores match the key</span> · ${A.matched.length} of ${A.rows.length} matched${A.unmatched.length ? ` · <b class="bad">${A.unmatched.length} not matched</b>` : ""}`;
+      const html = `<details class="card" style="margin:10px 0;padding:12px 14px" ${problems ? "open" : ""}>
+        <summary class="row" style="justify-content:space-between;cursor:pointer">
+          <span><b style="font-size:1.1rem">${F.section ? esc(SL(F.section)) : "?"}</b> <span class="mutedtxt">· ${esc(F.name)}</span></span><span>${status}</span></summary>
+        <div class="row" style="margin:10px 0"><label>Section <select data-fsec="${fi}"><option value="">Pick…</option>${secs.map(s => `<option value="${esc(s)}" ${F.section === s ? "selected" : ""}>${esc(SL(s))}</option>`).join("")}</select></label>
+          <span class="mutedtxt">${F.cls ? "AP Classroom class: " + esc(F.cls) : ""}${F.section ? " · " + (pub && pub.open ? "published, so students see this as soon as you save" : "not published yet, so students won't see anything until you publish") : ""}</span></div>
+        ${A.rows ? `
+          ${A.unmatched.length ? `<p class="bad" style="margin:4px 0">Not matched: ${A.unmatched.map(x => esc(x.apName)).join("; ")}. Pick the right student in the table, or leave them unmatched.</p>` : ""}
+          ${A.missing.length ? `<p class="mutedtxt" style="margin:4px 0">On your roster but not in the file (they'll tap their own questions): ${A.missing.map(s => esc(s.first + " " + s.last)).join(", ")}</p>` : ""}
+          <div class="scroll"><table class="t"><thead><tr><th>Student</th><th>AP Classroom name</th><th class="c">Score</th><th>Missed MC (their answer)</th><th>Note</th></tr></thead><tbody>
+          ${A.rows.map(x => `<tr><td>${x.s && !x.manual ? esc(x.s.last + ", " + x.s.first) : `<select data-man="${fi}:${x.i}" aria-label="Match ${esc(x.apName)} to a student">
+              <option value="">${x.s ? "No match" : "No match: pick a student…"}</option>
+              ${A.roster.filter(r => r === x.s || !A.used.has(r.id)).map(r => `<option value="${r.id}" ${x.s === r ? "selected" : ""}>${esc(r.last + ", " + r.first)}</option>`).join("")}</select>`}</td><td>${esc(x.apName)}</td>
+            <td class="c ${x.scoreOk ? "" : "bad"}">${isNaN(x.pts) ? x.calc : x.pts} / ${nq}</td><td>${ms(x)}</td><td>${note(x)}</td></tr>`).join("")}
+          </tbody></table></div>` : ""}
+      </details>`;
+      return { F, A, ready, html };
+    });
+    const ok = results.filter(r => r.ready), held = results.filter(r => !r.ready);
+    const nStud = ok.reduce((t, r) => t + r.A.matched.length, 0);
+    out.innerHTML = `<h3 style="margin-top:14px">Preview: ${results.length} file${results.length > 1 ? "s" : ""}</h3>
+      ${results.map(r => r.html).join("")}
+      <div class="row" style="justify-content:space-between;margin-top:8px">
+        <span class="${held.length ? "bad" : "mutedtxt"}">${held.length ? `Won't be saved: ${held.map(r => r.F.section ? esc(SL(r.F.section)) : esc(r.F.name)).join(", ")}` : "All sections are ready."}</span>
+        <button class="btn" id="usave" ${ok.length ? "" : "disabled"}>Save ${ok.length > 1 ? "all " + ok.length + " sections" : ok.length ? esc(SL(ok[0].F.section)) : ""} (${nStud} students)</button></div>`;
+    out.querySelectorAll("[data-fsec]").forEach(sel => sel.onchange = () => { const F = U.files[+sel.dataset.fsec]; F.section = sel.value; F.manual = {}; preview(); });
+    out.querySelectorAll("[data-man]").forEach(sel => sel.onchange = () => { const [fi, i] = sel.dataset.man.split(":").map(Number); U.files[fi].manual[i] = sel.value ? +sel.value : null; preview(); });
     const sv = document.getElementById("usave");
     sv.onclick = async () => {
-      sv.disabled = true;
+      sv.disabled = true; const done = [];
       try {
-        const r = await rpc("apc_t_upload", { p_password: S.pw, p_test: T.id, p_section: U.section,
-          p_rows: matched.map(x => ({ student_id: x.s.id, answers: x.answers })) });
-        S.corr = r; U.file = null; renderCorr(); alertBox(`Saved AP Classroom results for ${r.saved} students in ${SL(U.section)}.`, true);
-      } catch (e) { sv.disabled = false; alertBox(e.message); }
+        for (const r of ok) {
+          sv.textContent = `Saving ${SL(r.F.section)}…`;
+          const res = await rpc("apc_t_upload", { p_password: S.pw, p_test: T.id, p_section: r.F.section,
+            p_rows: r.A.matched.map(x => ({ student_id: x.s.id, answers: x.answers })) });
+          S.corr = res; done.push(`${SL(r.F.section)} (${res.saved})`);
+        }
+        U.files = []; renderCorr(); alertBox(`Saved AP Classroom results: ${done.join(", ")}.`, true);
+      } catch (e) { alertBox((done.length ? `Saved ${done.join(", ")}, then stopped: ` : "") + e.message); renderCorr(); }
     };
   }
 }
