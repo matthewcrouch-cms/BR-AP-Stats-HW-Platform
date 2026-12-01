@@ -72,6 +72,19 @@ alter table apc_progress add column if not exists is_test boolean not null defau
 
 create table if not exists apc_settings (k text primary key, v jsonb);
 
+-- AP Classroom results uploaded by the teacher: each student's chosen letter per question, in test order
+create table if not exists apc_prefill (
+  test_id      text not null references apc_tests(id) on delete cascade,
+  student_id   bigint not null,
+  section      text not null,
+  answers      jsonb not null,               -- {"1":"B","2":"D",...}; "-" = left blank
+  missed_mc    int[] not null default '{}',
+  uploaded_at  timestamptz not null default now(),
+  primary key (test_id, student_id)
+);
+alter table apc_prefill enable row level security;
+revoke all on apc_prefill from anon, authenticated;
+
 -- ---------- connection to the homework platform's logins ----------
 -- Student: the token from the homework PIN login
 create or replace function apc__student(p_token text)
@@ -197,6 +210,8 @@ begin
   select * into r from apc_progress where test_id = p_test and student_id = p_student;
   return jsonb_build_object(
     'test', jsonb_build_object('id', t.id, 'title', t.title, 'content', t.content),
+    'prefill', (select jsonb_build_object('missed_mc', to_jsonb(f.missed_mc), 'answers', f.answers)
+                from apc_prefill f where f.test_id = p_test and f.student_id = p_student),
     'progress', case when r.test_id is null then null else jsonb_build_object(
         'version', r.version, 'missed_mc', to_jsonb(r.missed_mc), 'missed_frq', to_jsonb(r.missed_frq),
         'work', r.work) || apc__summary(r) end);
@@ -241,6 +256,9 @@ begin
   if exists (select 1 from unnest(p_mc) q where q < 1 or q > nmc) then raise exception 'Unknown question number.'; end if;
   if exists (select 1 from unnest(p_frq) q where not parts ? q) then raise exception 'Unknown free response part.'; end if;
   if cardinality(p_frq) > 0 and coalesce(p_version, '') not in ('A','B') then raise exception 'Pick which free response version you took.'; end if;
+  -- If the teacher uploaded AP Classroom results, those decide the multiple-choice misses
+  select coalesce(f.missed_mc, p_mc) into p_mc from (select 1) one
+    left join apc_prefill f on f.test_id = p_test and f.student_id = me.student_id;
   if cardinality(p_mc) + cardinality(p_frq) = 0 then raise exception 'Tap at least one question you missed.'; end if;
   insert into apc_progress (test_id, student_id, student_name, section, is_test, version, missed_mc, missed_frq)
   values (p_test, me.student_id, me.student_name, me.section, me.is_test, coalesce(p_version, 'A'),
@@ -425,6 +443,9 @@ begin
     'publish', (select coalesce(jsonb_agg(jsonb_build_object('section', s, 'published_at', p.published_at,
                    'unpublished', coalesce(p.unpublished, true), 'open', apc__is_open(t.id, s)) order by s), '[]')
                 from unnest(tc.sections) s left join apc_publish p on p.test_id = t.id and p.section = s),
+    'prefill', (select coalesce(jsonb_agg(jsonb_build_object('student_id', f.student_id, 'section', f.section,
+                   'missed_mc', to_jsonb(f.missed_mc), 'uploaded_at', f.uploaded_at)), '[]')
+                from apc_prefill f where f.test_id = t.id and f.section = any(tc.sections)),
     'progress', (select coalesce(jsonb_agg(jsonb_build_object('student_id', r.student_id, 'name', r.student_name, 'section', r.section,
                    'version', r.version, 'missed_mc', to_jsonb(r.missed_mc), 'missed_frq', to_jsonb(r.missed_frq),
                    'reasons', (select coalesce(jsonb_object_agg(k, v ->> 'reason'), '{}') from jsonb_each(r.work) w(k, v)),
@@ -491,6 +512,43 @@ begin
   return apc_t_overview(p_password, p_test);
 end $$;
 
+-- ---------- AP Classroom results upload ----------
+-- p_rows: [{"student_id": 123, "answers": {"1":"B","2":"-",...}}]. Misses are worked out here from the answer key.
+create or replace function apc_t_upload(p_password text, p_test text, p_section text, p_rows jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare tc record; t apc_tests; row jsonb; sid bigint; missed int[]; n int := 0;
+begin
+  select * into tc from apc__teacher(p_password);
+  if not p_section = any(tc.sections) then raise exception 'That is not one of your sections.'; end if;
+  select * into t from apc_tests where id = p_test;
+  if t.id is null then raise exception 'Unknown test.'; end if;
+  for row in select * from jsonb_array_elements(p_rows) loop
+    sid := (row ->> 'student_id')::bigint;
+    if not exists (select 1 from aps_students where id = sid and section = p_section) then
+      raise exception 'Student % is not in section %.', sid, p_section; end if;
+    select coalesce(array_agg((e ->> 'q')::int order by (e ->> 'q')::int), '{}') into missed
+      from jsonb_array_elements(t.content -> 'mc') e
+     where coalesce(row -> 'answers' ->> (e ->> 'q'), '-') <> (e ->> 'key');
+    insert into apc_prefill (test_id, student_id, section, answers, missed_mc, uploaded_at)
+    values (p_test, sid, p_section, row -> 'answers', missed, now())
+    on conflict (test_id, student_id) do update set section = excluded.section, answers = excluded.answers,
+      missed_mc = excluded.missed_mc, uploaded_at = now();
+    n := n + 1;
+  end loop;
+  return apc_t_overview(p_password, p_test) || jsonb_build_object('saved', n);
+end $$;
+
+-- Remove an upload for one section (students go back to tapping their own questions)
+create or replace function apc_t_upload_clear(p_password text, p_test text, p_section text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare tc record;
+begin
+  select * into tc from apc__teacher(p_password);
+  if not p_section = any(tc.sections) then raise exception 'That is not one of your sections.'; end if;
+  delete from apc_prefill where test_id = p_test and section = p_section;
+  return apc_t_overview(p_password, p_test);
+end $$;
+
 -- ---------- daily email ----------
 -- Teacher clicks "Create email key" once; the key goes into GitHub as a secret.
 create or replace function apc_t_digest_setup(p_password text) returns jsonb
@@ -543,5 +601,6 @@ grant execute on function
   apc_frq_lock(text, text, text, text), apc_frq_score(text, text, text, boolean),
   apc_t_overview(text, text), apc_t_publish(text, text, text, boolean), apc_t_student(text, text, bigint),
   apc_t_reset(text, text, bigint), apc_t_override(text, text, bigint, boolean),
+  apc_t_upload(text, text, text, jsonb), apc_t_upload_clear(text, text, text),
   apc_t_digest_setup(text), apc_t_digest_status(text), apc_digest(text)
 to anon, authenticated;
