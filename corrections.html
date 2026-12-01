@@ -41,6 +41,7 @@
   .grid{display:grid;gap:8px}
   .tog{min-height:46px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:600}
   .tog:hover{border-color:var(--blue)}
+  .tog:disabled{cursor:default}
   .tog.on{border:2px solid var(--orange-dk);background:var(--orange-lt);color:var(--orange-dk);font-weight:800}
   .tog.sel{border:2px solid var(--blue-dk);background:var(--blue-lt);color:var(--ink);font-weight:700}
   .opts{display:grid;gap:8px}
@@ -156,7 +157,7 @@ async function openTest(id) {
   route(d);
 }
 function route(d) {
-  S.test = d.test; S.content = d.test.content; S.prog = d.progress;
+  S.test = d.test; S.content = d.test.content; S.prog = d.progress; S.prefill = d.prefill || null;
   const p = S.prog;
   if (!p) return pickView();
   if (!p.feedback_done) return feedbackView(firstUnfinished());
@@ -168,17 +169,19 @@ function route(d) {
 function pickView(prev) {
   const c = S.content, n = c.mc.length, parts = c.frq.parts;
   const versions = c.frq.versions || ["A", "B"];          // tests with one free-response version skip the version question
-  const pick = { mc: new Set(prev ? prev.missed_mc : []), frq: new Set(prev ? prev.missed_frq : []),
+  const pf = S.prefill;                                     // AP Classroom results uploaded by the teacher
+  const pick = { mc: new Set(pf ? pf.missed_mc : prev ? prev.missed_mc : []), frq: new Set(prev ? prev.missed_frq : []),
                  version: versions.length === 1 ? versions[0] : (prev && prev.missed_frq.length ? prev.version : null) };
   const draw = () => {
     const needV = pick.frq.size > 0 && versions.length > 1;
     app.innerHTML = `
       <div class="step">Step 1 of 3 · ${esc(S.test.title)}</div>
       <h1>Which questions did you miss?</h1>
-      <p class="sub">Use your graded test. Tap every question you got wrong.</p>
+      <p class="sub">${pf ? "Your multiple choice is filled in from your AP Classroom results. Use your graded test for free response." : "Use your graded test. Tap every question you got wrong."}</p>
       <div class="card"><h2>Multiple choice</h2>
+        ${pf ? `<p style="margin:-4px 0 10px;color:var(--muted)">${pf.missed_mc.length ? `From AP Classroom, in the test's original order: you missed <b>${pf.missed_mc.length}</b>.` : "From AP Classroom: you didn't miss any multiple choice. Nice!"}</p>` : ""}
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(52px,1fr))">
-          ${Array.from({ length: n }, (_, i) => i + 1).map(q => `<button class="tog ${pick.mc.has(q) ? "on" : ""}" data-mc="${q}" aria-pressed="${pick.mc.has(q)}">${q}</button>`).join("")}
+          ${Array.from({ length: n }, (_, i) => i + 1).map(q => `<button class="tog ${pick.mc.has(q) ? "on" : ""}" data-mc="${q}" aria-pressed="${pick.mc.has(q)}" ${pf ? "disabled" : ""}>${q}</button>`).join("")}
         </div></div>
       ${parts.length ? `<div class="card"><div class="spread"><h2 style="margin:0">Free response parts</h2>
           <div class="row" ${versions.length > 1 ? "" : 'style="display:none"'}><span style="color:var(--muted)">I took</span>
@@ -191,7 +194,7 @@ function pickView(prev) {
       <div class="spread"><span><b>${pick.mc.size}</b> multiple choice · <b>${pick.frq.size}</b> free response</span>
         <button class="btn" id="go" ${pick.mc.size + pick.frq.size === 0 || (needV && !pick.version) ? "disabled" : ""}>Start corrections</button></div>
       ${needV && !pick.version ? `<p style="color:var(--orange-dk);text-align:right;margin:6px 0 0;font-weight:600">Pick which free response version you took.</p>` : ""}`;
-    app.querySelectorAll("[data-mc]").forEach(b => b.onclick = () => { const q = +b.dataset.mc; pick.mc.has(q) ? pick.mc.delete(q) : pick.mc.add(q); draw(); });
+    if (!pf) app.querySelectorAll("[data-mc]").forEach(b => b.onclick = () => { const q = +b.dataset.mc; pick.mc.has(q) ? pick.mc.delete(q) : pick.mc.add(q); draw(); });
     app.querySelectorAll("[data-frq]").forEach(b => b.onclick = () => { const q = b.dataset.frq; pick.frq.has(q) ? pick.frq.delete(q) : pick.frq.add(q); draw(); });
     app.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { pick.version = b.dataset.v; draw(); });
     document.getElementById("go").onclick = () => confirmStart(pick);
@@ -225,8 +228,9 @@ function firstUnfinished() { const l = itemList(); const i = l.findIndex(k => !S
 function feedbackView(idx) {
   const list = itemList(), key = list[idx], saved = S.prog.work[key] || {};
   const isMC = key.startsWith("mc:"), c = S.content;
-  const st = { reason: saved.reason || null, choice: saved.choice || null };
   const mc = isMC ? c.mc.find(m => m.q === +key.slice(3)) : null;
+  const known = isMC && S.prefill ? (S.prefill.answers[String(mc.q)] || "-") : null;   // their answer, from AP Classroom
+  const st = { reason: saved.reason || null, choice: known || saved.choice || null };
   const part = isMC ? null : key.slice(4);
   const fb = isMC ? null : c.frq.feedback[S.prog.version][part];
   const label = isMC ? `Multiple choice ${mc.q}` : `Free response ${part}` + ((c.frq.versions || ["A", "B"]).length > 1 ? ` (Version ${S.prog.version})` : "");
@@ -234,7 +238,8 @@ function feedbackView(idx) {
     const reflect = (document.getElementById("reflect") || {}).value ?? saved.reflection ?? "";
     let feedback = "";
     if (isMC && st.choice) {
-      feedback = st.choice === mc.key
+      feedback = st.choice === "-" ? `<div class="warnbox"><b>You left this one blank.</b> Read the approach below.</div>`
+        : st.choice === mc.key
         ? `<div class="warnbox"><b>${st.choice} is the correct answer.</b> If it was marked wrong, check whether you bubbled or entered it correctly, then read the approach below.</div>`
         : `<div class="warnbox"><b>You picked ${st.choice}.</b> ${esc(mc.wrong[st.choice] || "")}</div>`;
       feedback += `<div class="card fb"><h3>How to approach it</h3><p style="margin:0">${esc(mc.approach)}</p>
@@ -250,7 +255,8 @@ function feedbackView(idx) {
         <div>
           <h1 style="font-size:1.3rem">Why did you miss it?</h1>
           <div class="opts">${c.reasons.map(r => `<button class="tog ${st.reason === r ? "sel" : ""}" data-r="${esc(r)}" aria-pressed="${st.reason === r}">${esc(r)}</button>`).join("")}</div>
-          ${isMC ? `<label class="lbl">Which answer did you pick?</label>
+          ${isMC && known ? `<label class="lbl">Your answer on the test</label><div class="tog sel" style="display:inline-flex;align-items:center;padding:0 18px">${known === "-" ? "Left blank" : "You picked " + esc(known)}</div>`
+          : isMC ? `<label class="lbl">Which answer did you pick?</label>
             <div class="grid" style="grid-template-columns:repeat(4,1fr)">${LETTERS.slice(0, 4).map(L => `<button class="tog ${st.choice === L ? "sel" : ""}" data-c="${L}" aria-pressed="${st.choice === L}">${L}</button>`).join("")}</div>` : ""}
         </div>
         <div>
@@ -310,14 +316,14 @@ function changeList() {
   const prev = S.prog;
   const ov = document.createElement("div"); ov.className = "overlay";
   ov.innerHTML = `<div class="modal" role="dialog" aria-label="Change your list"><h2>Change your list?</h2>
-    <p>You'll go back to step 1 to fix which questions you missed. Your answers and reflections so far will be erased.</p>
+    <p>You'll go back to step 1 to fix which questions you missed${S.prefill ? " (your multiple choice comes from AP Classroom, so you can only change free response)" : ""}. Your answers and reflections so far will be erased.</p>
     <div id="cerr"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn alt" id="no">Cancel</button><button class="btn" id="yes">Yes, change my list</button></div></div>`;
   document.body.appendChild(ov);
   ov.querySelector("#no").onclick = () => ov.remove();
   ov.querySelector("#yes").onclick = async () => {
     try { const d = await rpc("apc_restart", { p_token: token, p_test: S.test.id }); ov.remove();
-      S.test = d.test; S.content = d.test.content; S.prog = null; pickView(prev); }
+      S.test = d.test; S.content = d.test.content; S.prog = null; S.prefill = d.prefill || null; pickView(prev); }
     catch (e) { if (e.message !== "__handled") ov.querySelector("#cerr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   };
 }

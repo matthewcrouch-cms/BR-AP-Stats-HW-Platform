@@ -871,6 +871,7 @@ async function renderCorr() {
             ${p.open ? `<button class="btn alt" data-unpub="${esc(p.section)}">Unpublish</button>`
                      : `<button class="btn" style="background:#B84A00" data-pub="${esc(p.section)}">Publish to ${esc(SL(p.section))}</button>`}</div>`; }).join("")}
       </div></div>
+    <details class="card" id="upl" ${S.corrUplOpen ? "open" : ""}><summary><b>⬆ Upload AP Classroom results</b> <span class="mutedtxt">· fills in each student's missed multiple-choice questions</span>${(C.prefill || []).length ? ` <span class="tag" style="margin:0">${(C.prefill || []).length} students uploaded</span>` : ""}</summary><div id="ubody" style="margin-top:10px"></div></details>
     <div id="cbody"></div>
     <details class="card" id="email"><summary><b>📧 Daily email</b> <span class="mutedtxt">· who finished each day, sent to your inbox</span></summary><div id="ebody" style="margin-top:10px">Loading…</div></details>`;
   wireSecPicker(renderCorr);
@@ -884,6 +885,8 @@ async function renderCorr() {
   app.querySelectorAll("[data-pub]").forEach(b => b.onclick = () => pubAct(b.dataset.pub, true));
   app.querySelectorAll("[data-unpub]").forEach(b => b.onclick = () => pubAct(b.dataset.unpub, false));
   document.getElementById("email").ontoggle = e => { if (e.target.open) renderEmailSetup(); };
+  document.getElementById("upl").ontoggle = e => { S.corrUplOpen = e.target.open; };
+  renderUpload(T, C, prog);
 
   const body = document.getElementById("cbody");
   if (!roster.length) { body.innerHTML = `<div class="card mutedtxt">Publish to a section to start tracking its students.</div>`; return; }
@@ -996,6 +999,111 @@ async function corrStudent(id) {
     rb.dataset.sure = 1; rb.textContent = "Click again to delete their corrections"; };
   const ob = ov.querySelector("#ov"); if (ob) ob.onclick = () => act("apc_t_override", { p_on: true }, `${d.name} marked complete.`);
   const ub = ov.querySelector("#unov"); if (ub) ub.onclick = () => act("apc_t_override", { p_on: false }, `Removed "complete" for ${d.name}.`);
+}
+
+// ---- Upload AP Classroom results (Student Matrix Report CSV): fills in each student's missed multiple choice ----
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some(c => c !== "")) rows.push(row); row = []; }
+    else cell += ch;
+  }
+  row.push(cell); if (row.some(c => c !== "")) rows.push(row);
+  return rows;
+}
+function renderUpload(T, C, prog) {
+  const box = document.getElementById("ubody"); if (!box) return;
+  const nq = T.content.mc.length, keyOf = q => T.content.mc.find(m => m.q === q).key;
+  const up = {}; (C.prefill || []).forEach(f => { (up[f.section] ||= []).push(f); });
+  const secs = C.publish.map(p => p.section);
+  const U = S.corrUpload && S.corrUpload.test === T.id ? S.corrUpload : (S.corrUpload = { test: T.id, file: null, section: null });
+  const norm = x => String(x || "").toLowerCase().normalize("NFD").replace(/[^a-z]/g, "");
+  let html = `
+    ${Object.keys(up).length ? `<div class="ok" style="margin-bottom:10px">${Object.entries(up).map(([sec, rows]) =>
+        `<div class="row" style="justify-content:space-between"><span><b>${esc(SL(sec))}</b>: results uploaded ${fmtDT(rows.map(r => r.uploaded_at).sort().pop())} for ${rows.length} students</span>
+         <button class="btn alt" data-uclear="${esc(sec)}">Remove</button></div>`).join("")}</div>` : ""}
+    <ol style="margin-top:0"><li>In AP Classroom, download the <b>Student Matrix Report</b> for <b>${esc(T.title)}</b>, one section at a time.</li>
+      <li>Choose the file below and check the preview. <b>Nothing is saved until you click Save.</b></li></ol>
+    <div class="row"><input type="file" id="ufile" accept=".csv,text/csv">
+      <label>Section <select id="usec">${secs.map(s => `<option value="${esc(s)}" ${U.section === s ? "selected" : ""}>${esc(SL(s))}</option>`).join("")}</select></label></div>
+    <div id="uprev"></div>`;
+  box.innerHTML = html;
+  box.querySelectorAll("[data-uclear]").forEach(b => b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Click again to remove"; return; }
+    try { S.corr = await rpc("apc_t_upload_clear", { p_password: S.pw, p_test: T.id, p_section: b.dataset.uclear }); renderCorr(); alertBox("Upload removed.", true); }
+    catch (e) { alertBox(e.message); }
+  });
+  document.getElementById("usec").onchange = e => { U.section = e.target.value; preview(); };
+  document.getElementById("ufile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    U.file = { name: f.name, rows: parseCSV(await f.text()) };
+    const h = U.file.rows[0] || [], ci = h.indexOf("Class");
+    const cls = ci >= 0 && U.file.rows[1] ? U.file.rows[1][ci] : "";
+    const guess = secs.find(s => new RegExp("\\b" + s + "$", "i").test(cls.trim()) || new RegExp("\\b" + SL(s) + "$", "i").test(cls.trim()));
+    if (guess) { U.section = guess; document.getElementById("usec").value = guess; }
+    preview();
+  };
+  if (U.file) preview();
+
+  function preview() {
+    const out = document.getElementById("uprev"); if (!U.file) { out.innerHTML = ""; return; }
+    U.section = document.getElementById("usec").value;
+    const R = U.file.rows, h = R[0] || [];
+    const col = n => h.indexOf(n);
+    const qs = col("Submitted Late?") + 1;
+    if (!qs || col("Student Last Name") < 0) { out.innerHTML = `<div class="err">This doesn't look like an AP Classroom Student Matrix Report. Download that report and try again.</div>`; return; }
+    const qcols = h.length - qs;
+    if (qcols !== nq) { out.innerHTML = `<div class="err">This file has ${qcols} questions, but ${esc(T.title)} has ${nq}. Check that you downloaded the right test.</div>`; return; }
+    const roster = S.data.students.filter(s => s.active && s.section === U.section);
+    const used = new Set(); let mismatch = 0;
+    const rows = R.slice(1).map(r => {
+      const last = r[col("Student Last Name")], first = r[col("Student First Name")], pref = r[col("Student Preferred Name")];
+      const answers = {}; for (let q = 1; q <= nq; q++) { const a = String(r[qs + q - 1] || "").trim().toUpperCase(); answers[q] = /^[A-E]$/.test(a) ? a : "-"; }
+      const missed = Object.keys(answers).map(Number).filter(q => answers[q] !== keyOf(q));
+      const pts = parseFloat(r[col("Points Earned")]), calc = nq - missed.length;
+      const scoreOk = isNaN(pts) || pts === calc; if (!scoreOk) mismatch++;
+      const L = norm(last), F = norm(first), P = norm(pref === "null" ? "" : pref);
+      let s = roster.find(x => norm(x.last) === L && norm(x.first) === F) || (P && roster.find(x => norm(x.last) === L && norm(x.first) === P));
+      if (!s) { const byLast = roster.filter(x => norm(x.last) === L); if (byLast.length === 1) s = byLast[0]; }
+      if (s && used.has(s.id)) s = null; if (s) used.add(s.id);
+      return { s, apName: `${last}, ${first}`, answers, missed, pts, calc, scoreOk };
+    });
+    const matched = rows.filter(x => x.s), unmatched = rows.filter(x => !x.s);
+    const missing = roster.filter(s => !used.has(s.id));
+    const pub = C.publish.find(p => p.section === U.section);
+    const ms = x => x.missed.length ? x.missed.map(q => `${q} <span class="mutedtxt">(${x.answers[q] === "-" ? "blank" : x.answers[q]})</span>`).join(", ") : `<span class="good">none</span>`;
+    const note = x => { const p = x.s && prog[x.s.id];
+      if (!p) return "";
+      const same = JSON.stringify(p.missed_mc) === JSON.stringify(x.missed);
+      return same ? `<span class="mutedtxt">Already started; their list matches</span>` : `<span class="bad">Already started with MC ${p.missed_mc.join(", ") || "none"}. Use “Start this student over” so the upload takes effect.</span>`; };
+    out.innerHTML = `
+      <h3 style="margin-top:14px">Preview for ${esc(SL(U.section))} <span class="mutedtxt" style="font-weight:400">· ${esc(U.file.name)}</span></h3>
+      ${mismatch ? `<div class="err">⚠ ${mismatch} student${mismatch > 1 ? "s'" : "'s"} AP Classroom score doesn't match the answer key here. The question order or the key may be off, so don't save this file. Send it to Claude to check.</div>`
+                 : `<div class="ok">✓ Every student's AP Classroom score matches the answer key, so the questions line up.</div>`}
+      <p>${matched.length} of ${rows.length} students in the file matched your ${esc(SL(U.section))} roster.${unmatched.length ? ` <b class="bad">Not matched: ${unmatched.map(x => esc(x.apName)).join("; ")}</b> (check the section, or the name on your roster).` : ""}
+        ${missing.length ? `<br><span class="mutedtxt">On your roster but not in the file (they'll tap their own questions): ${missing.map(s => esc(s.first + " " + s.last)).join(", ")}</span>` : ""}</p>
+      <div class="scroll"><table class="t"><thead><tr><th>Student</th><th>AP Classroom name</th><th class="c">Score</th><th>Missed MC (their answer)</th><th>Note</th></tr></thead><tbody>
+        ${rows.map(x => `<tr><td>${x.s ? esc(x.s.last + ", " + x.s.first) : `<span class="bad">No match</span>`}</td><td>${esc(x.apName)}</td>
+          <td class="c ${x.scoreOk ? "" : "bad"}">${isNaN(x.pts) ? x.calc : x.pts} / ${nq}</td><td>${ms(x)}</td><td>${note(x)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <span class="mutedtxt">${pub && pub.open ? `${esc(SL(U.section))} is published, so students see their filled-in list as soon as you save.` : `${esc(SL(U.section))} isn't published yet, so students won't see anything until you publish.`}</span>
+        <button class="btn" id="usave" ${mismatch || !matched.length ? "disabled" : ""}>Save for ${esc(SL(U.section))} (${matched.length} students)</button></div>`;
+    const sv = document.getElementById("usave");
+    sv.onclick = async () => {
+      sv.disabled = true;
+      try {
+        const r = await rpc("apc_t_upload", { p_password: S.pw, p_test: T.id, p_section: U.section,
+          p_rows: matched.map(x => ({ student_id: x.s.id, answers: x.answers })) });
+        S.corr = r; U.file = null; renderCorr(); alertBox(`Saved AP Classroom results for ${r.saved} students in ${SL(U.section)}.`, true);
+      } catch (e) { sv.disabled = false; alertBox(e.message); }
+    };
+  }
 }
 
 async function renderEmailSetup() {
