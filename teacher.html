@@ -1041,7 +1041,7 @@ function renderUpload(T, C, prog) {
   document.getElementById("usec").onchange = e => { U.section = e.target.value; preview(); };
   document.getElementById("ufile").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    U.file = { name: f.name, rows: parseCSV(await f.text()) };
+    U.file = { name: f.name, rows: parseCSV(await f.text()) }; U.manual = {};
     const h = U.file.rows[0] || [], ci = h.indexOf("Class");
     const cls = ci >= 0 && U.file.rows[1] ? U.file.rows[1][ci] : "";
     const guess = secs.find(s => new RegExp("\\b" + s + "$", "i").test(cls.trim()) || new RegExp("\\b" + SL(s) + "$", "i").test(cls.trim()));
@@ -1061,7 +1061,11 @@ function renderUpload(T, C, prog) {
     if (qcols !== nq) { out.innerHTML = `<div class="err">This file has ${qcols} questions, but ${esc(T.title)} has ${nq}. Check that you downloaded the right test.</div>`; return; }
     const roster = S.data.students.filter(s => s.active && s.section === U.section);
     const used = new Set(); let mismatch = 0;
-    const rows = R.slice(1).map(r => {
+    const words = x => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z]+/).filter(Boolean);
+    const sameLast = (a, b) => { const A = words(a), B = words(b); if (!A.length || !B.length) return false;
+      const [sm, lg] = A.length <= B.length ? [A, B] : [B, A]; return sm.every(w => lg.includes(w)); };   // "Estrada" ~ "Estrada Rivera"
+    U.manual = U.manual || {};
+    const rows = R.slice(1).map((r, i) => {
       const last = r[col("Student Last Name")], first = r[col("Student First Name")], pref = r[col("Student Preferred Name")];
       const answers = {}; for (let q = 1; q <= nq; q++) { const a = String(r[qs + q - 1] || "").trim().toUpperCase(); answers[q] = /^[A-E]$/.test(a) ? a : "-"; }
       const missed = Object.keys(answers).map(Number).filter(q => answers[q] !== keyOf(q));
@@ -1070,8 +1074,11 @@ function renderUpload(T, C, prog) {
       const L = norm(last), F = norm(first), P = norm(pref === "null" ? "" : pref);
       let s = roster.find(x => norm(x.last) === L && norm(x.first) === F) || (P && roster.find(x => norm(x.last) === L && norm(x.first) === P));
       if (!s) { const byLast = roster.filter(x => norm(x.last) === L); if (byLast.length === 1) s = byLast[0]; }
+      if (!s) { const c = roster.filter(x => sameLast(x.last, last) && (norm(x.first) === F || (P && norm(x.first) === P))); if (c.length === 1) s = c[0]; }
+      let manual = false;
+      if (U.manual[i] !== undefined) { s = U.manual[i] ? roster.find(x => x.id === U.manual[i]) : null; manual = true; }
       if (s && used.has(s.id)) s = null; if (s) used.add(s.id);
-      return { s, apName: `${last}, ${first}`, answers, missed, pts, calc, scoreOk };
+      return { i, s, manual, apName: `${last}, ${first}`, answers, missed, pts, calc, scoreOk };
     });
     const matched = rows.filter(x => x.s), unmatched = rows.filter(x => !x.s);
     const missing = roster.filter(s => !used.has(s.id));
@@ -1085,15 +1092,18 @@ function renderUpload(T, C, prog) {
       <h3 style="margin-top:14px">Preview for ${esc(SL(U.section))} <span class="mutedtxt" style="font-weight:400">· ${esc(U.file.name)}</span></h3>
       ${mismatch ? `<div class="err">⚠ ${mismatch} student${mismatch > 1 ? "s'" : "'s"} AP Classroom score doesn't match the answer key here. The question order or the key may be off, so don't save this file. Send it to Claude to check.</div>`
                  : `<div class="ok">✓ Every student's AP Classroom score matches the answer key, so the questions line up.</div>`}
-      <p>${matched.length} of ${rows.length} students in the file matched your ${esc(SL(U.section))} roster.${unmatched.length ? ` <b class="bad">Not matched: ${unmatched.map(x => esc(x.apName)).join("; ")}</b> (check the section, or the name on your roster).` : ""}
+      <p>${matched.length} of ${rows.length} students in the file matched your ${esc(SL(U.section))} roster.${unmatched.length ? ` <b class="bad">Not matched: ${unmatched.map(x => esc(x.apName)).join("; ")}</b> Pick the right student for each in the table below, or leave them unmatched.` : ""}
         ${missing.length ? `<br><span class="mutedtxt">On your roster but not in the file (they'll tap their own questions): ${missing.map(s => esc(s.first + " " + s.last)).join(", ")}</span>` : ""}</p>
       <div class="scroll"><table class="t"><thead><tr><th>Student</th><th>AP Classroom name</th><th class="c">Score</th><th>Missed MC (their answer)</th><th>Note</th></tr></thead><tbody>
-        ${rows.map(x => `<tr><td>${x.s ? esc(x.s.last + ", " + x.s.first) : `<span class="bad">No match</span>`}</td><td>${esc(x.apName)}</td>
+        ${rows.map(x => `<tr><td>${x.s && !x.manual ? esc(x.s.last + ", " + x.s.first) : `<select data-man="${x.i}" aria-label="Match ${esc(x.apName)} to a student">
+            <option value="">${x.s ? "No match" : "No match: pick a student…"}</option>
+            ${roster.filter(r => r === x.s || !used.has(r.id)).map(r => `<option value="${r.id}" ${x.s === r ? "selected" : ""}>${esc(r.last + ", " + r.first)}</option>`).join("")}</select>`}</td><td>${esc(x.apName)}</td>
           <td class="c ${x.scoreOk ? "" : "bad"}">${isNaN(x.pts) ? x.calc : x.pts} / ${nq}</td><td>${ms(x)}</td><td>${note(x)}</td></tr>`).join("")}
       </tbody></table></div>
       <div class="row" style="margin-top:12px;justify-content:space-between">
         <span class="mutedtxt">${pub && pub.open ? `${esc(SL(U.section))} is published, so students see their filled-in list as soon as you save.` : `${esc(SL(U.section))} isn't published yet, so students won't see anything until you publish.`}</span>
         <button class="btn" id="usave" ${mismatch || !matched.length ? "disabled" : ""}>Save for ${esc(SL(U.section))} (${matched.length} students)</button></div>`;
+    out.querySelectorAll("[data-man]").forEach(sel => sel.onchange = () => { U.manual[+sel.dataset.man] = sel.value ? +sel.value : null; preview(); });
     const sv = document.getElementById("usave");
     sv.onclick = async () => {
       sv.disabled = true;
