@@ -466,7 +466,7 @@ function wireTabs() {
 const corrChip = (t) => t.status === "complete" ? `<span class="chip ok">Complete · 15 points</span>`
   : !t.open ? `<span class="chip closed">Closed</span>`
   : ({ not_started: `<span class="chip open">Not started</span>`, feedback: `<span class="chip open">In progress</span>`,
-       reassess: `<span class="chip open">Reassessment</span>`, retry: `<span class="chip late">Retry</span>`,
+       reassess: `<span class="chip open">Reassessment</span>`, frq: `<span class="chip open">Free response next</span>`, none: `<span class="chip open">Nothing listed</span>`, retry: `<span class="chip late">Retry</span>`,
        stuck: `<span class="chip late">See your teacher</span>` })[t.status] || "";
 
 // One-line reminder on the Homework tab while corrections are open and not finished
