@@ -81,6 +81,7 @@
   .glist{list-style:none;padding:0;margin:0}
   .glist li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
   .glist li:last-child{border-bottom:none}
+  .linkish{background:none;border:none;padding:0;color:var(--blue-dk);font-weight:700;text-decoration:underline;cursor:pointer;min-height:24px}
   .overlay{position:fixed;inset:0;background:rgba(15,25,35,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
   .modal{background:#fff;border-radius:16px;padding:20px 22px;max-width:480px;width:100%}
 </style>
@@ -164,10 +165,11 @@ function route(d) {
 }
 
 // ---------------- STEP 1: WHAT DID YOU MISS ----------------
-function pickView() {
+function pickView(prev) {
   const c = S.content, n = c.mc.length, parts = c.frq.parts;
   const versions = c.frq.versions || ["A", "B"];          // tests with one free-response version skip the version question
-  const pick = { mc: new Set(), frq: new Set(), version: versions.length === 1 ? versions[0] : null };
+  const pick = { mc: new Set(prev ? prev.missed_mc : []), frq: new Set(prev ? prev.missed_frq : []),
+                 version: versions.length === 1 ? versions[0] : (prev && prev.missed_frq.length ? prev.version : null) };
   const draw = () => {
     const needV = pick.frq.size > 0 && versions.length > 1;
     app.innerHTML = `
@@ -200,7 +202,7 @@ function confirmStart(pick) {
   const list = [...[...pick.mc].sort((a, b) => a - b).map(q => "MC " + q), ...[...pick.frq].map(p => "FRQ " + p)].join(", ");
   const ov = document.createElement("div"); ov.className = "overlay";
   ov.innerHTML = `<div class="modal" role="dialog" aria-label="Check your list"><h2>Is this list right?</h2>
-    <p>${esc(list)}</p><p style="color:var(--muted)">You can't change it after you start. Your teacher can see this list.</p>
+    <p>${esc(list)}</p><p style="color:var(--muted)">You can change it until you start the reassessment. Your teacher can see this list.</p>
     <div class="row" style="justify-content:flex-end"><button class="btn alt" id="no">Go back</button><button class="btn" id="yes">Yes, start</button></div></div>`;
   document.body.appendChild(ov);
   ov.querySelector("#no").onclick = () => ov.remove();
@@ -242,6 +244,7 @@ function feedbackView(idx) {
         <dt>Answer</dt><dd>${esc(fb.answer)}</dd><dt>Counts if</dt><dd>${esc(fb.criteria)}</dd></dl></div>`;
     app.innerHTML = `
       <div class="spread"><div class="step">Step 2 of 3 · ${esc(label)}</div><span style="color:var(--muted)">Question ${idx + 1} of ${list.length}</span></div>
+      <p style="margin:4px 0 0;font-size:.92rem">Not one of the questions you missed? <button class="linkish" id="chg">Change my list</button></p>
       <div class="progress"><i style="width:${100 * idx / list.length}%"></i></div>
       <div class="cols">
         <div>
@@ -264,6 +267,7 @@ function feedbackView(idx) {
     app.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { st.reason = b.dataset.r; draw(); });
     app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.choice = b.dataset.c; draw(); });
     document.getElementById("back").onclick = () => feedbackView(idx - 1);
+    document.getElementById("chg").onclick = changeList;
     document.getElementById("next").onclick = async () => {
       const err = m => document.getElementById("ferr").innerHTML = `<div class="err">${esc(m)}</div>`;
       const text = document.getElementById("reflect").value.trim();
@@ -293,9 +297,29 @@ function reassessIntro() {
         <li>Multiple choice is checked for you. For free response, you lock in your answer first, then score yourself against the key.</li>
         <li>If you come up short, you can retry the ones you missed.</li>
       </ul>
-      <button class="btn" id="go">Start reassessment</button>
+      <div class="warnbox" style="margin-top:0"><b>Check your list first.</b> Once you start, your list of missed questions is locked:
+        ${esc([...S.prog.missed_mc.map(q => "MC " + q), ...S.prog.missed_frq.map(p => "FRQ " + p)].join(", "))}.</div>
+      <div class="row"><button class="btn" id="go">Start reassessment</button><button class="btn alt" id="chg">Change my list</button></div>
     </div>`;
   document.getElementById("go").onclick = reassessView;
+  document.getElementById("chg").onclick = changeList;
+}
+
+// Go back to step 1 and pick different questions (allowed until the reassessment starts)
+function changeList() {
+  const prev = S.prog;
+  const ov = document.createElement("div"); ov.className = "overlay";
+  ov.innerHTML = `<div class="modal" role="dialog" aria-label="Change your list"><h2>Change your list?</h2>
+    <p>You'll go back to step 1 to fix which questions you missed. Your answers and reflections so far will be erased.</p>
+    <div id="cerr"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn alt" id="no">Cancel</button><button class="btn" id="yes">Yes, change my list</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector("#no").onclick = () => ov.remove();
+  ov.querySelector("#yes").onclick = async () => {
+    try { const d = await rpc("apc_restart", { p_token: token, p_test: S.test.id }); ov.remove();
+      S.test = d.test; S.content = d.test.content; S.prog = null; pickView(prev); }
+    catch (e) { if (e.message !== "__handled") ov.querySelector("#cerr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
 }
 
 // ---------------- STEP 3: REASSESSMENT ----------------
