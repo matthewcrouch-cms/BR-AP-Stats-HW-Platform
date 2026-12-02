@@ -17,10 +17,22 @@
   header{background:var(--blue);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:16px;border-bottom:4px solid var(--orange);flex-wrap:wrap}
   header .brand{font-weight:800;font-size:1.1rem}
   header .brand small{font-weight:600;opacity:.85;margin-left:6px}
-  nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
-  nav button{background:transparent;border:none;color:#fff;padding:7px 12px;border-radius:8px;font-weight:700;opacity:.85}
-  nav button.on{background:#fff;color:var(--blue-dk);opacity:1}
+  .hright{margin-left:auto;display:flex;gap:8px;align-items:center;position:relative}
+  .hright:empty{display:none}
   .hbtn{background:var(--orange);color:#fff;border:none;border-radius:8px;padding:7px 12px;font-weight:700}
+  .hbtn.ghost{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.55)}
+  .hbtn.ghost:hover{background:rgba(255,255,255,.28)}
+  .hmenu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(27,39,51,.18);min-width:250px;padding:6px;z-index:50;display:none}
+  .hmenu.open{display:block}
+  .hmenu button{display:block;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:9px 12px;color:var(--ink);font-weight:600}
+  .hmenu button:hover{background:var(--bg)}
+  .hmenu button small{display:block;font-weight:400;color:var(--muted);font-size:.82rem}
+  .hmenu hr{border:none;border-top:1px solid var(--line);margin:5px 4px}
+  nav{background:#fff;border-bottom:1px solid var(--line);padding:0 16px;display:flex;gap:2px;overflow-x:auto;position:sticky;top:0;z-index:40}
+  nav:empty{display:none}
+  nav button{background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);padding:11px 14px 9px;font-weight:700;white-space:nowrap}
+  nav button:hover{color:var(--blue-dk)}
+  nav button.on{color:var(--blue-dk);border-bottom-color:var(--orange)}
   main{max-width:1280px;margin:0 auto;padding:22px 16px 80px}
   h1{font-size:1.35rem;margin:0 0 4px} h2{font-size:1.1rem;margin:0 0 10px}
   .sub{color:var(--muted);margin:0 0 16px}
@@ -89,8 +101,9 @@ tr.arow td{border-bottom:none}
 <body>
 <header>
   <div class="brand">BR: AP Statistics <small>Homework · Teacher View</small></div>
-  <nav id="nav"></nav>
+  <div class="hright" id="hright"></div>
 </header>
+<nav id="nav"></nav>
 <main id="app"></main>
 <div class="slips" id="slips"></div>
 
@@ -101,7 +114,7 @@ const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
 const SUPABASE_KEY = "sb_publishable_VElC8kqy_TL2yWPz7O33iQ_vQQaifXQ";
 // ======================
 
-const app = document.getElementById("app"), nav = document.getElementById("nav");
+const app = document.getElementById("app"), nav = document.getElementById("nav"), hright = document.getElementById("hright");
 const ss = { get(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } },
              set(k,v){ try { sessionStorage.setItem(k,v); } catch(e){} },
              del(k){ try { sessionStorage.removeItem(k); } catch(e){} } };
@@ -126,7 +139,7 @@ const S = { pw: ss.get("aps_tpw"), data: null, tab: "grades", insightA: null, se
 
 // ---------------- LOGIN ----------------
 function showLogin(msg) {
-  nav.innerHTML = "";
+  nav.innerHTML = ""; hright.innerHTML = "";
   app.innerHTML = `<div class="card login">
     <h1>Teacher login</h1>
     <input type="password" id="pw" placeholder="Teacher password" autofocus>
@@ -210,11 +223,16 @@ const scoreCls = (v, started) => !started ? "s-none" : v >= 80 ? "s-hi" : v >= 6
 function render() {
   if (S.sec !== "all" && !S.data.sections.some(x => x.id === S.sec)) S.sec = "all";
   const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"],["corr","Test corrections"]];
-  nav.innerHTML = tabs.map(([k,l]) => `<button class="${S.tab===k?"on":""}" data-t="${k}">${l}</button>`).join("")
-    + `<button class="hbtn" id="preview">👁 Preview as student</button>`
-    + `<button class="hbtn" id="resettest" title="Erase all of your test student's answers">↺ Reset test student</button>`
-    + `<button class="hbtn" id="acct" title="Change your name or password">👤 ${esc(S.data.me ? S.data.me.name : "Account")}</button>`
-    + `<button class="hbtn" id="tlogout">Log out</button>`;
+  nav.innerHTML = tabs.map(([k,l]) => `<button class="${S.tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
+  hright.innerHTML = `<button class="hbtn" id="preview">👁 Preview as student</button>`
+    + `<button class="hbtn ghost" id="acctmenu" aria-haspopup="true">👤 ${esc(S.data.me ? S.data.me.name : "Account")} ▾</button>`
+    + `<div class="hmenu" id="hmenu">`
+    + `<button id="resettest">↺ Reset test student<small>Erase its homework and corrections progress</small></button>`
+    + `<button id="acct">⚙️ Name &amp; password</button><hr>`
+    + `<button id="tlogout">Log out</button></div>`;
+  const menu = document.getElementById("hmenu");
+  document.getElementById("acctmenu").onclick = e => { e.stopPropagation(); menu.classList.toggle("open"); };
+  menu.onclick = () => menu.classList.remove("open");
   nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; if (S.tab === "corr") S.corr = null; render(); });
   document.getElementById("preview").onclick = preview;
   document.getElementById("resettest").onclick = resetTest;
@@ -265,6 +283,8 @@ async function resetTest() {
     alertBox("Test student reset. Preview as student to start fresh.", true);
   } catch (e) { alertBox(e.message); }
 }
+
+document.addEventListener("click", () => { const m = document.getElementById("hmenu"); if (m) m.classList.remove("open"); });
 
 function alertBox(msg, good) {
   const d = document.createElement("div"); d.className = good ? "ok" : "err"; d.textContent = msg;
