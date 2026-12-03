@@ -303,44 +303,96 @@ function alertBox(msg, good) {
 
 // ---------------- GRADEBOOK ----------------
 function renderGrades() {
-  const st = activeStudents(), sm = stateMap();
-  const up = unitPicker();
+  const sm = stateMap(), up = unitPicker();
+  const all = S.data.students.filter(x => x.active);
   const as = S.data.assignments.filter(a => a.unit === S.unit);
   const cols = columns(S.unit), byGroup = S.gview === "groups" && cols.some(c => c.group);
-  const refSec = S.sec === "all" ? (st[0] && st[0].section) : S.sec;
-  const head = byGroup
-    ? cols.map(c => `<th class="c" title="${esc(c.lessons.map(a => a.title).join("\n"))}">${esc(c.short)}<br><span style="text-transform:none;font-weight:500">${c.group ? c.lessons.map(shortLabel).join(", ") : (c.lessons[0].dates[refSec] ? "due " + fmtD(c.lessons[0].dates[refSec].due) : "not scheduled")}</span></th>`).join("")
-    : as.map(a => { const d = a.dates[refSec];
-        return `<th class="c" title="${esc(a.title)}">${esc(shortLabel(a))}<br><span style="text-transform:none;font-weight:500">${d ? "due " + fmtD(d.due) : "not scheduled"}</span></th>`; }).join("");
+  if (S.gq == null) S.gq = "";
+  if (!S.gstat) S.gstat = "all";
+  if (!S.gsort) S.gsort = "last";
+  // one pass per student: row cells + facts used by the filters
+  const info = new Map(all.map(s => { let tot = 0, n = 0, late = false, ext = false, missing = false, cells;
+    if (byGroup) cells = cols.map(c => {
+        const v = colScore(s, c, sm), started = c.lessons.some(a => summary(s, a, sm).started);
+        if (v != null) { tot += v; n++; }
+        const lt = c.lessons.some(a => summary(s, a, sm).late), ex = c.lessons.some(a => extFor(s.id, a.id));
+        late = late || lt; ext = ext || ex;
+        c.lessons.forEach(a => { const d = a.dates[s.section], x = summary(s, a, sm); if (d && new Date(d.due) <= new Date() && x.done < x.total) missing = true; });
+        return `<td class="c"><button class="cell ${scoreCls(v, started)}" data-s="${s.id}" data-a="${c.lessons[0].id}" title="${esc(c.lessons.map(a => shortLabel(a) + ": " + (a.dates[s.section] ? summary(s, a, sm).score : "not scheduled")).join("\n"))}">
+          <b>${v == null ? "·" : started ? v : "—"}</b><small>${c.lessons.filter(a => a.dates[s.section]).map(a => summary(s, a, sm).score).join(" · ") || "&nbsp;"}</small>
+          ${lt ? `<span class="tag">late</span>` : ""}${ex ? `<span class="tag ext">ext</span>` : ""}</button></td>`; }).join("");
+    else cells = as.map(a => {
+      const x = summary(s, a, sm), ex = extFor(s.id, a.id), sched = !!a.dates[s.section];
+      if (sched) { tot += x.score; n++; if (new Date(a.dates[s.section].due) <= new Date() && x.done < x.total) missing = true; }
+      late = late || x.late; ext = ext || !!ex;
+      return `<td class="c"><button class="cell ${scoreCls(x.score, x.started)}" data-s="${s.id}" data-a="${a.id}">
+        <b>${x.started ? x.score : (sched ? "—" : "·")}</b><small>${x.done}/${x.total} done</small>
+        ${x.late ? `<span class="tag">late</span>` : ""}${ex ? `<span class="tag ext">ext</span>` : ""}</button></td>`; }).join("");
+    return [s.id, { cells, avg: n ? tot / n : null, late, ext, missing }]; }));
+  const stats = [["all","All students", () => true], ["below","Avg below 70", s => { const v = info.get(s.id).avg; return v != null && v < 70; }],
+                 ["missing","Missing work", s => info.get(s.id).missing], ["late","Late work", s => info.get(s.id).late], ["ext","Extension", s => info.get(s.id).ext]];
+  const statFn = () => (stats.find(x => x[0] === S.gstat) || stats[0])[2];
+  const secCount = id => all.filter(x => id === "all" || x.section === id).length;
+  const statCount = f => all.filter(x => inSec(x) && f(x)).length;
+  const nz = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const hit = (x, ws) => { const hay = nz(`${x.first} ${x.last} ${x.canvas_name || ""}`).split(" "); return ws.every(w => hay.some(h => h.startsWith(w))); };
+  const shown = () => { const ws = nz(S.gq).split(" ").filter(Boolean), f = statFn();
+    return all.filter(x => inSec(x) && f(x) && hit(x, ws)).sort((p, q) => {
+      if (S.gsort === "avg") { const a = info.get(p.id).avg, b = info.get(q.id).avg; if (a !== b) return a == null ? 1 : b == null ? -1 : a - b; }
+      if (S.gsort === "sec") { const c = String(SL(p.section)).localeCompare(String(SL(q.section))); if (c) return c; }
+      return p.last.localeCompare(q.last) || p.first.localeCompare(q.first); }); };
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between"><div><h1>Gradebook</h1>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Gradebook</h1>
       <p class="sub">Scores out of 100 update live as students work. ${byGroup ? "Grade-group scores are the average of the lessons scheduled for that section." : "Click any score for question-by-question detail, an extension, or a reset."}</p></div>
-      <div class="row">${secPicker()}${up}<button class="btn alt" id="rf">↻ Refresh</button></div></div>
-    ${!st.length ? `<div class="card">No students in this section yet. Add them on the <b>Roster & PINs</b> tab.</div>` :
-    `<div class="card scroll" style="padding:0;max-height:75vh"><table class="t">
-      <tr><th class="sticky">Student</th>${S.sec === "all" ? "<th>Sec</th>" : ""}${head}<th class="c">Avg</th></tr>
-      ${st.map(s => { let tot = 0, n = 0, cells;
-        if (byGroup) cells = cols.map(c => {
-            const v = colScore(s, c, sm), started = c.lessons.some(a => summary(s, a, sm).started);
-            if (v != null) { tot += v; n++; }
-            const late = c.lessons.some(a => summary(s, a, sm).late), ext = c.lessons.some(a => extFor(s.id, a.id));
-            return `<td class="c"><button class="cell ${scoreCls(v, started)}" data-s="${s.id}" data-a="${c.lessons[0].id}" title="${esc(c.lessons.map(a => shortLabel(a) + ": " + (a.dates[s.section] ? summary(s, a, sm).score : "not scheduled")).join("\n"))}">
-              <b>${v == null ? "·" : started ? v : "—"}</b><small>${c.lessons.filter(a => a.dates[s.section]).map(a => summary(s, a, sm).score).join(" · ") || "&nbsp;"}</small>
-              ${late ? `<span class="tag">late</span>` : ""}${ext ? `<span class="tag ext">ext</span>` : ""}</button></td>`; }).join("");
-        else cells = as.map(a => {
-          const x = summary(s, a, sm), ext = extFor(s.id, a.id), sched = !!a.dates[s.section];
-          if (sched) { tot += x.score; n++; }
-          return `<td class="c"><button class="cell ${scoreCls(x.score, x.started)}" data-s="${s.id}" data-a="${a.id}">
-            <b>${x.started ? x.score : (sched ? "—" : "·")}</b><small>${x.done}/${x.total} done</small>
-            ${x.late ? `<span class="tag">late</span>` : ""}${ext ? `<span class="tag ext">ext</span>` : ""}</button></td>`; }).join("");
-        return `<tr><td class="sticky"><b>${esc(s.last)}</b>, ${esc(s.first)}</td>${S.sec === "all" ? `<td><span class="tag sec">${esc(SL(s.section))}</span></td>` : ""}${cells}
-          <td class="c"><b>${n ? r1(tot / n) : "—"}</b></td></tr>`; }).join("")}
-    </table></div>
-    <p class="mutedtxt">${byGroup ? "Small numbers under each group score are its lesson scores. Click a group score to open its first lesson; switch to <b>Lessons</b> for each lesson's detail." : ""} Avg counts every ${byGroup ? "column" : "assignment"} scheduled for that student's section (unfinished work counts as 0). "·" means not scheduled for that section yet.</p>`}`;
+      <div class="row">${up}<button class="btn alt" id="rf">↻ Refresh</button></div></div>
+    ${!all.length ? `<div class="card">No students yet. Add them on the <b>Roster & PINs</b> tab.</div>` : `
+    <div class="card rtools">
+      <input type="search" id="gq" placeholder="🔍 Find a student…" value="${esc(S.gq)}" autocomplete="off">
+      <div class="rrow"><span class="rlab">Section</span><div class="chips">
+        <button class="chip ${S.sec === "all" ? "on" : ""}" data-sec="all">All <span>${secCount("all")}</span></button>
+        ${S.data.sections.map(c => `<button class="chip ${S.sec === c.id ? "on" : ""}" data-sec="${esc(c.id)}">${esc(c.label || c.id)} <span>${secCount(c.id)}</span></button>`).join("")}</div></div>
+      <div class="rrow"><span class="rlab">Show</span><div class="chips">
+        ${stats.map(([k, l, f]) => `<button class="chip ${S.gstat === k ? "on" : ""}" data-stat="${k}">${l} <span>${statCount(f)}</span></button>`).join("")}</div>
+        <span class="rlab" style="margin-left:auto">Sort</span><div class="seg"><button data-sort="last" class="${S.gsort === "last" ? "on" : ""}">Last name</button><button data-sort="sec" class="${S.gsort === "sec" ? "on" : ""}">Section</button><button data-sort="avg" class="${S.gsort === "avg" ? "on" : ""}">Lowest avg</button></div></div>
+    </div>
+    <div class="card" style="padding:0">
+      <div class="row" style="justify-content:space-between;padding:12px 16px"><b id="gcount"></b><button class="btn alt sm" id="gclear" style="display:none">Clear search & filters</button></div>
+      <div id="gtable" class="scroll" style="max-height:72vh;overflow:auto"></div>
+    </div>
+    <p class="mutedtxt">${byGroup ? "Small numbers under each group score are its lesson scores. Click a group score to open its first lesson; switch to <b>Lessons</b> for each lesson's detail." : ""} Avg counts every ${byGroup ? "column" : "assignment"} scheduled for that student's section (unfinished work counts as 0). "·" means not scheduled for that section yet. "Missing work" lists students with an assignment in this unit that is past due and not finished.</p>`}`;
   document.getElementById("rf").onclick = refresh;
-  wireSecPicker(renderGrades); wireUnitPicker(renderGrades);
+  wireUnitPicker(renderGrades);
+  if (!all.length) return;
+  const draw = () => {
+    const list = shown();
+    const refSec = S.sec === "all" ? (list[0] && list[0].section) || (all[0] && all[0].section) : S.sec;
+    const showSec = S.sec === "all";
+    const head = byGroup
+      ? cols.map(c => `<th class="c" title="${esc(c.lessons.map(a => a.title).join("\n"))}">${esc(c.short)}<br><span style="text-transform:none;font-weight:500">${c.group ? c.lessons.map(shortLabel).join(", ") : (c.lessons[0].dates[refSec] ? "due " + fmtD(c.lessons[0].dates[refSec].due) : "not scheduled")}</span></th>`).join("")
+      : as.map(a => { const d = a.dates[refSec];
+          return `<th class="c" title="${esc(a.title)}">${esc(shortLabel(a))}<br><span style="text-transform:none;font-weight:500">${d ? "due " + fmtD(d.due) : "not scheduled"}</span></th>`; }).join("");
+    document.getElementById("gtable").innerHTML = `<table class="t">
+      <thead><tr><th class="sticky">Student</th>${showSec ? "<th>Sec</th>" : ""}${head}<th class="c">Avg</th></tr></thead><tbody>
+      ${list.map(s => { const i = info.get(s.id);
+        return `<tr><td class="sticky"><b>${esc(s.last)}</b>, ${esc(s.first)}</td>${showSec ? `<td><span class="tag sec">${esc(SL(s.section))}</span></td>` : ""}${i.cells}
+          <td class="c"><b>${i.avg != null ? r1(i.avg) : "—"}</b></td></tr>`; }).join("")
+        || `<tr><td colspan="99" class="mutedtxt" style="padding:18px">No students match.</td></tr>`}</tbody></table>`;
+    const vals = list.map(s => info.get(s.id).avg).filter(v => v != null);
+    document.getElementById("gcount").textContent = `Showing ${list.length} student${list.length === 1 ? "" : "s"}` + (S.sec === "all" ? " in all sections" : " in " + SL(S.sec))
+      + (vals.length ? ` · class avg ${r1(vals.reduce((p, q) => p + q, 0) / vals.length)}` : "");
+    document.getElementById("gclear").style.display = (S.gq || S.gstat !== "all" || S.sec !== "all") ? "" : "none";
+  };
+  draw();
+  const gq = document.getElementById("gq");
+  gq.oninput = () => { S.gq = gq.value; draw(); };
+  gq.onkeydown = e => { if (e.key === "Escape") { gq.value = S.gq = ""; draw(); } };
+  if (S.gq) { gq.focus(); gq.setSelectionRange(gq.value.length, gq.value.length); }
+  app.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => { S.sec = b.dataset.sec; ss.set("aps_tsec", S.sec); renderGrades(); });
+  app.querySelectorAll("[data-stat]").forEach(b => b.onclick = () => { S.gstat = b.dataset.stat; renderGrades(); });
+  app.querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { S.gsort = b.dataset.sort; renderGrades(); });
+  document.getElementById("gclear").onclick = () => { S.gq = ""; S.gstat = "all"; S.sec = "all"; ss.set("aps_tsec", "all"); renderGrades(); };
   app.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { S.gview = b.dataset.gv; ss.set("aps_gview", S.gview); renderGrades(); });
-  app.querySelectorAll(".cell").forEach(b => b.onclick = () => detail(+b.dataset.s, b.dataset.a));
+  document.getElementById("gtable").onclick = e => { const b = e.target.closest(".cell"); if (b) detail(+b.dataset.s, b.dataset.a); };
 }
 
 function toLocalInput(iso) {
