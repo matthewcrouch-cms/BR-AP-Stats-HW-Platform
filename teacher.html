@@ -73,6 +73,16 @@
   .x{background:none;border:none;font-size:1.4rem;line-height:1;color:var(--muted)}
   .good{color:var(--good);font-weight:700} .bad{color:var(--bad);font-weight:700}
   textarea{width:100%;min-height:150px}
+  .rtools input[type=search]{width:100%;padding:11px 14px;border:1.5px solid var(--line);border-radius:10px;font-size:1rem}
+  .rtools input[type=search]:focus{outline:none;border-color:var(--blue)}
+  .rrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .rlab{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);min-width:56px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{background:#fff;border:1.5px solid var(--line);border-radius:99px;padding:5px 12px;font-weight:700;color:var(--ink)}
+  .chip span{font-weight:600;color:var(--muted);margin-left:3px}
+  .chip:hover{border-color:var(--blue)}
+  .chip.on{background:var(--blue-dk);border-color:var(--blue-dk);color:#fff} .chip.on span{color:#D6E9F7}
+  details.card summary{cursor:pointer;list-style:revert}
   .seg{display:inline-flex;border:1.5px solid var(--blue);border-radius:9px;overflow:hidden}
   .seg button{background:#fff;border:none;padding:6px 12px;font-weight:700;color:var(--blue-dk)}
   .seg button.on{background:var(--blue-dk);color:#fff}
@@ -686,46 +696,92 @@ function parseNames(text) {
 }
 
 function renderRoster() {
-  const st = S.data.students.filter(inSec);
+  const all = S.data.students;
   const secOpts = sel => S.data.sections.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? "selected" : ""}>${esc(s.label || s.id)}</option>`).join("");
+  if (S.rq == null) S.rq = "";
+  if (!S.rstat) S.rstat = "active";
+  if (!S.rsort) S.rsort = "last";
+  const stats = [["active","Active", s => s.active], ["locked","Locked", s => s.active && s.locked],
+                 ["parent","Parent link on", s => s.active && s.parent], ["removed","Removed", s => !s.active], ["all","Everyone", () => true]];
+  const statFn = () => (stats.find(x => x[0] === S.rstat) || stats[0])[2];
+  const secCount = id => all.filter(x => x.active && (id === "all" || x.section === id)).length;
+  const statCount = f => all.filter(x => inSec(x) && f(x)).length;
+  const nz = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const words = q => nz(q).split(" ").filter(Boolean);
+  const hit = (x, ws) => { const hay = nz(`${x.first} ${x.last} ${x.canvas_name || ""} ${SL(x.section)} ${x.pin}`);
+                           return ws.every(w => hay.split(" ").some(h => h.startsWith(w))); };
+  const shown = () => { const ws = words(S.rq), f = statFn();
+    return all.filter(x => inSec(x) && f(x) && hit(x, ws)).sort((p, q) =>
+      (S.rsort === "sec" ? String(SL(p.section)).localeCompare(String(SL(q.section))) : 0)
+      || p.last.localeCompare(q.last) || p.first.localeCompare(q.first)); };
+  const row = x => `<tr style="${x.active ? "" : "opacity:.5"}"><td><b>${esc(x.last)}</b>, ${esc(x.first)}</td>
+        <td><select data-move="${x.id}">${secOpts(x.section)}</select></td>
+        <td><span class="pin">${esc(x.pin)}</span></td><td>${x.active ? (x.locked ? `<span class="bad">Locked</span>` : "Active") : "Removed"}</td>
+        <td>${x.parent ? `<span title="${x.parent.last ? "Last opened " + esc(fmtD(x.parent.last)) : "Not opened yet"}">On · ${x.parent.views} view${x.parent.views === 1 ? "" : "s"}</span>
+              <button class="btn alt sm" data-act="parent_off" data-id="${x.id}" title="Turn off this student's parent link">Turn off</button>` : `<span class="mutedtxt">—</span>`}</td>
+        <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">
+          <button class="btn alt sm" data-act="reset_pin" data-id="${x.id}">New PIN</button>
+          ${x.locked ? `<button class="btn alt sm" data-act="unlock" data-id="${x.id}">Unlock</button>` : ""}
+          ${x.active ? `<button class="btn warn sm" data-act="deactivate" data-id="${x.id}">Remove</button>`
+                     : `<button class="btn alt sm" data-act="activate" data-id="${x.id}">Restore</button>`}</div></td></tr>`;
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between"><div><h1>Roster & PINs</h1>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Roster & PINs</h1>
     <p class="sub">Students pick their class, tap their name, and type their 4-digit PIN. Five wrong PINs lock that student out for 5 minutes.</p></div>
-    <div class="row">${secPicker()}</div></div>
-    <div class="card">
-      <h2>Your class periods</h2>
+    <button class="btn alt" id="print">🖨 Print PIN slips</button></div>
+    <div class="card rtools">
+      <input type="search" id="rq" placeholder="🔍 Search by name or PIN…" value="${esc(S.rq)}" autocomplete="off">
+      <div class="rrow"><span class="rlab">Section</span><div class="chips">
+        <button class="chip ${S.sec === "all" ? "on" : ""}" data-sec="all">All <span>${secCount("all")}</span></button>
+        ${S.data.sections.map(c => `<button class="chip ${S.sec === c.id ? "on" : ""}" data-sec="${esc(c.id)}">${esc(c.label || c.id)} <span>${secCount(c.id)}</span></button>`).join("")}</div></div>
+      <div class="rrow"><span class="rlab">Show</span><div class="chips">
+        ${stats.map(([k, l, f]) => `<button class="chip ${S.rstat === k ? "on" : ""}" data-stat="${k}">${l} <span>${statCount(f)}</span></button>`).join("")}</div>
+        <span class="rlab" style="margin-left:auto">Sort</span><div class="seg"><button data-sort="last" class="${S.rsort === "last" ? "on" : ""}">Last name</button><button data-sort="sec" class="${S.rsort === "sec" ? "on" : ""}">Section</button></div></div>
+    </div>
+    <div class="card" style="padding:0">
+      <div class="row" style="justify-content:space-between;padding:12px 16px"><b id="rcount"></b><button class="btn alt sm" id="rclear" style="display:none">Clear search & filters</button></div>
+      <div style="max-height:70vh;overflow:auto"><table class="t" id="rtable"><thead><tr><th>Name</th><th>Section</th><th>PIN</th><th>Status</th><th>Parent link</th><th></th></tr></thead><tbody id="rbody"></tbody></table></div>
+    </div>
+    <p class="mutedtxt">Changing the Section box moves a student to another class (their work stays). "Remove" hides a student from the login screen and gradebook but keeps their work. "Unlock" appears when a student is locked out after wrong PINs. "Parent link" shows whether a student has shared a view-only link with a parent (students make it from their homework page); "Turn off" stops that link from working. Print PIN slips prints the active students in the list below, so you can search for one student and print just their slip.</p>
+    <details class="card" id="manage" ${S.data.sections.length ? "" : "open"}>
+      <summary><b>Class periods & adding students</b> <span class="mutedtxt">(rarely needed)</span></summary>
+      <h2 style="margin-top:14px">Your class periods</h2>
       <div class="row">${S.data.sections.map(c => `<span class="tag sec" style="font-size:.9rem;padding:5px 10px">${esc(c.label || c.id)} · ${esc(c.day)}-day
         <button class="x" style="font-size:1rem" data-rmsec="${esc(c.label || c.id)}" title="Remove this class period (only when it has no students)">×</button></span>`).join("") || `<span class="mutedtxt">None yet. Add your first class period here.</span>`}</div>
       <div class="row" style="margin-top:10px"><input id="newsec" type="text" placeholder="e.g. 4B" style="width:90px">
         <select id="newday"><option value="A">A-day</option><option value="B">B-day</option></select>
         <button class="btn alt" id="addsecbtn">Add class period</button></div>
-    </div>
-    ${S.data.sections.length ? "" : `<div class="ok">Next: add a class period above, then paste your students below.</div>`}
-    <div class="card">
-      <h2>Add students</h2>
+      <h2 style="margin-top:22px">Add students</h2>
       <p class="mutedtxt" style="margin-top:-6px">One student per line: <b>Last, First</b>, or paste spreadsheet columns (Last Name, then First Name). Each new student gets a random PIN, and duplicates are skipped.</p>
       <div class="row" style="margin-bottom:8px"><label>Add to section <select id="addsec">${secOpts(S.sec === "all" ? (S.data.sections[0] || {}).id : S.sec)}</select></label></div>
       <textarea id="names" placeholder="Ruiz, Maya&#10;Ortiz, Ben"></textarea>
       <div class="row" style="margin-top:10px"><button class="btn" id="add" ${S.data.sections.length ? "" : "disabled"}>Add students</button><span id="prev" class="mutedtxt"></span></div>
-    </div>
-    <div class="card scroll">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Students (${st.filter(s => s.active).length} active${S.sec === "all" ? "" : " in " + esc(SL(S.sec))})</h2>
-        <button class="btn alt" id="print" ${st.length ? "" : "disabled"}>🖨 Print PIN slips${S.sec === "all" ? "" : " for " + esc(SL(S.sec))}</button></div>
-      <table class="t"><tr><th>Name</th><th>Section</th><th>PIN</th><th>Status</th><th>Parent link</th><th></th></tr>
-      ${st.map(s => `<tr style="${s.active ? "" : "opacity:.5"}"><td><b>${esc(s.last)}</b>, ${esc(s.first)}</td>
-        <td><select data-move="${s.id}">${secOpts(s.section)}</select></td>
-        <td><span class="pin">${esc(s.pin)}</span></td><td>${s.active ? (s.locked ? `<span class="bad">Locked</span>` : "Active") : "Removed"}</td>
-        <td>${s.parent ? `<span title="${s.parent.last ? "Last opened " + esc(fmtD(s.parent.last)) : "Not opened yet"}">On · ${s.parent.views} view${s.parent.views === 1 ? "" : "s"}</span>
-              <button class="btn alt sm" data-act="parent_off" data-id="${s.id}" title="Turn off this student's parent link">Turn off</button>` : `<span class="mutedtxt">—</span>`}</td>
-        <td class="row" style="justify-content:flex-end">
-          <button class="btn alt sm" data-act="reset_pin" data-id="${s.id}">New PIN</button>
-          <button class="btn alt sm" data-act="unlock" data-id="${s.id}">Unlock</button>
-          ${s.active ? `<button class="btn warn sm" data-act="deactivate" data-id="${s.id}">Remove</button>`
-                     : `<button class="btn alt sm" data-act="activate" data-id="${s.id}">Restore</button>`}</td></tr>`).join("")}
-      </table>
-      <p class="mutedtxt">Changing the Section box moves a student to another class (their work stays). "Remove" hides a student from the login screen and gradebook but keeps their work. "Unlock" clears a PIN lockout. "Parent link" shows whether a student has shared a view-only link with a parent (students make it from their homework page); "Turn off" stops that link from working.</p>
-    </div>`;
-  wireSecPicker(renderRoster);
+    </details>`;
+  const draw = () => {
+    const list = shown(), act = list.filter(x => x.active);
+    document.getElementById("rbody").innerHTML = list.map(row).join("")
+      || `<tr><td colspan="6" class="mutedtxt" style="padding:18px">No students match.${S.rq ? " Check the spelling, or try just the first few letters." : ""}</td></tr>`;
+    const filtered = S.rq || S.rstat !== "active" || S.sec !== "all";
+    document.getElementById("rcount").textContent = `Showing ${list.length} student${list.length === 1 ? "" : "s"}` + (S.sec === "all" ? " in all sections" : " in " + SL(S.sec));
+    document.getElementById("rclear").style.display = filtered ? "" : "none";
+    const pb = document.getElementById("print"); pb.disabled = !act.length;
+    pb.textContent = `🖨 Print PIN slips (${act.length})`;
+  };
+  draw();
+  const rq = document.getElementById("rq");
+  rq.oninput = () => { S.rq = rq.value; draw(); };
+  rq.onkeydown = e => { if (e.key === "Escape") { rq.value = S.rq = ""; draw(); } };
+  if (S.rq) { rq.focus(); rq.setSelectionRange(rq.value.length, rq.value.length); }
+  app.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => { S.sec = b.dataset.sec; ss.set("aps_tsec", S.sec); renderRoster(); });
+  app.querySelectorAll("[data-stat]").forEach(b => b.onclick = () => { S.rstat = b.dataset.stat; renderRoster(); });
+  app.querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { S.rsort = b.dataset.sort; renderRoster(); });
+  document.getElementById("rclear").onclick = () => { S.rq = ""; S.rstat = "active"; S.sec = "all"; ss.set("aps_tsec", "all"); renderRoster(); };
+  const tb = document.getElementById("rbody");
+  tb.onclick = async e => { const b = e.target.closest("[data-act]"); if (!b) return;
+    try { await rpc("aps_teacher_student", { p_password: S.pw, p_student: +b.dataset.id, p_action: b.dataset.act, p_value: null }); await refresh(); }
+    catch (err) { alertBox(err.message); } };
+  tb.onchange = async e => { const sel = e.target.closest("[data-move]"); if (!sel) return;
+    try { await rpc("aps_teacher_student", { p_password: S.pw, p_student: +sel.dataset.move, p_action: "move", p_value: sel.value }); await refresh(); alertBox("Student moved.", true); }
+    catch (err) { alertBox(err.message); } };
   const ns = document.getElementById("newsec");
   ns.oninput = () => { const m = ns.value.trim().toUpperCase().match(/([AB])$/); if (m) document.getElementById("newday").value = m[1]; };
   document.getElementById("addsecbtn").onclick = async () => {
@@ -744,18 +800,10 @@ function renderRoster() {
     try { const r = await rpc("aps_teacher_add_students", { p_password: S.pw, p_section: document.getElementById("addsec").value, p_names: n });
           await refresh(); alertBox(`Added ${r.added} student(s).`, true); } catch (e) { alertBox(e.message); }
   };
-  app.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
-    try { await rpc("aps_teacher_student", { p_password: S.pw, p_student: +b.dataset.id, p_action: b.dataset.act, p_value: null }); await refresh(); }
-    catch (e) { alertBox(e.message); }
-  });
-  app.querySelectorAll("[data-move]").forEach(sel => sel.onchange = async () => {
-    try { await rpc("aps_teacher_student", { p_password: S.pw, p_student: +sel.dataset.move, p_action: "move", p_value: sel.value }); await refresh(); alertBox("Student moved.", true); }
-    catch (e) { alertBox(e.message); }
-  });
   document.getElementById("print").onclick = () => {
     const url = "https://bit.ly/APStatsHW";   // short link to the main student page (students pick their teacher)
-    document.getElementById("slips").innerHTML = st.filter(s => s.active).map(s => `
-      <div class="slip"><b>${esc(s.first)} ${esc(s.last)}</b> · AP Stats · ${esc(S.data.me ? S.data.me.name : "")} ${esc(SL(s.section))}<br>Homework PIN: <span class="pin">${esc(s.pin)}</span><br>
+    document.getElementById("slips").innerHTML = shown().filter(x => x.active).map(x => `
+      <div class="slip"><b>${esc(x.first)} ${esc(x.last)}</b> · AP Stats · ${esc(S.data.me ? S.data.me.name : "")} ${esc(SL(x.section))}<br>Homework PIN: <span class="pin">${esc(x.pin)}</span><br>
       <span style="font-size:12px">${esc(url)}<br>Keep this PIN private.</span></div>`).join("");
     window.print();
   };
