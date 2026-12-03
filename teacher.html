@@ -61,7 +61,7 @@
   .cell small{color:var(--muted);font-size:.75rem}
   .s-hi b{color:var(--good)} .s-mid b{color:#B36B00} .s-lo b{color:var(--bad)} .s-none b{color:#A9B6C2}
   .tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--orange-lt);color:#B34A00;margin-left:4px}
-  .tag.ext{background:#F1ECFA;color:#5B3A99} .tag.sec{background:var(--blue-lt);color:var(--blue-dk)} .tag.sp{background:#F1ECFA;color:#5B3A99}
+  .tag.ext{background:#F1ECFA;color:#5B3A99} .tag.behind{background:#FDECEC;color:#C62828} .tag.sec{background:var(--blue-lt);color:var(--blue-dk)} .tag.sp{background:#F1ECFA;color:#5B3A99}
   .pin{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:2px;font-size:1.05rem}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .mutedtxt{color:var(--muted);font-size:.88rem}
@@ -302,36 +302,63 @@ function alertBox(msg, good) {
 }
 
 // ---------------- GRADEBOOK ----------------
+// Where a student stands on one assignment right now. null = not open (or not scheduled) for them yet.
+// expected = questions they should have finished by today: everything once it's due; otherwise every Day whose
+// "finish by" date has passed (Schedule tab); with no finish-by dates, a straight-line share of the open-to-due time.
+function paceOf(x, a, sm) {
+  const d = a.dates[x.section]; if (!d) return null;
+  const now = new Date(); if (new Date(d.opens) > now) return null;
+  const e = extFor(x.id, a.id), due = e ? e.due : d.due;
+  const v = summary(x, a, sm), total = v.total, done = v.done;
+  let expected = 0, day = null, target = null, upto = null;
+  if (new Date(due) <= now) expected = total;
+  else {
+    const starts = (a.day_starts || []).filter(k => k > 1 && k <= a.nprob).sort((p, q) => p - q);
+    const tg = a.day_targets || [], today = localDay(now.toISOString());
+    const rs = dayRanges(starts, a.nprob);
+    if (rs.length && tg.some(Boolean)) {
+      for (const r of rs) if (tg[r.n - 1] && tg[r.n - 1] < today) { day = r.n; target = tg[r.n - 1]; upto = r.to; }
+      if (upto) expected = a.parts.filter(p => p.problem <= upto).length;
+    } else {
+      const f = (now - new Date(d.opens)) / (new Date(due) - new Date(d.opens));
+      expected = Math.floor(total * Math.max(0, Math.min(1, f)));
+    }
+  }
+  return { due, done, total, expected, day, target, upto, past: new Date(due) <= now, score: v.score, behind: done < expected, finished: done >= total };
+}
+const fmtYMD = ymd => ymd ? fmtD(ymd + "T12:00") : "";
+const asgName = a => a.title.replace(/^HW:\s*/, "").replace(/\s*\((.*)\)$/, " $1");   // "HW: Unit 2b (Part 1)" → "Unit 2b Part 1"
+
 function renderGrades() {
   const sm = stateMap(), up = unitPicker();
   const all = S.data.students.filter(x => x.active);
-  const as = S.data.assignments.filter(a => a.unit === S.unit);
-  const cols = columns(S.unit), byGroup = S.gview === "groups" && cols.some(c => c.group);
+  const unitAs = S.data.assignments.filter(a => a.unit === S.unit);
+  if (S.gasg && S.gasg !== "all" && !unitAs.some(a => a.id === S.gasg)) S.gasg = "all";
+  if (!S.gasg) S.gasg = "all";
+  const one = S.gasg === "all" ? null : unitAs.find(a => a.id === S.gasg);
+  const as = one ? [one] : unitAs;                     // the assignment(s) in focus: columns, filters, and emails
   if (S.gq == null) S.gq = "";
   if (!S.gstat) S.gstat = "all";
   if (!S.gsort) S.gsort = "last";
-  // one pass per student: row cells + facts used by the filters
-  const info = new Map(all.map(s => { let tot = 0, n = 0, late = false, ext = false, missing = false, cells;
-    if (byGroup) cells = cols.map(c => {
-        const v = colScore(s, c, sm), started = c.lessons.some(a => summary(s, a, sm).started);
-        if (v != null) { tot += v; n++; }
-        const lt = c.lessons.some(a => summary(s, a, sm).late), ex = c.lessons.some(a => extFor(s.id, a.id));
-        late = late || lt; ext = ext || ex;
-        c.lessons.forEach(a => { const d = a.dates[s.section], x = summary(s, a, sm); if (d && new Date(d.due) <= new Date() && x.done < x.total) missing = true; });
-        return `<td class="c"><button class="cell ${scoreCls(v, started)}" data-s="${s.id}" data-a="${c.lessons[0].id}" title="${esc(c.lessons.map(a => shortLabel(a) + ": " + (a.dates[s.section] ? summary(s, a, sm).score : "not scheduled")).join("\n"))}">
-          <b>${v == null ? "·" : started ? v : "—"}</b><small>${c.lessons.filter(a => a.dates[s.section]).map(a => summary(s, a, sm).score).join(" · ") || "&nbsp;"}</small>
-          ${lt ? `<span class="tag">late</span>` : ""}${ex ? `<span class="tag ext">ext</span>` : ""}</button></td>`; }).join("");
-    else cells = as.map(a => {
-      const x = summary(s, a, sm), ex = extFor(s.id, a.id), sched = !!a.dates[s.section];
-      if (sched) { tot += x.score; n++; if (new Date(a.dates[s.section].due) <= new Date() && x.done < x.total) missing = true; }
+  const info = new Map(all.map(s => { let tot = 0, n = 0, late = false, ext = false, missing = false, behind = false, gap = 0;
+    const paces = {};
+    const cells = as.map(a => {
+      const x = summary(s, a, sm), ex = extFor(s.id, a.id), sched = !!a.dates[s.section], pc = paceOf(s, a, sm);
+      paces[a.id] = pc;
+      if (sched) { tot += x.score; n++; }
+      if (pc && pc.behind) { behind = true; gap += pc.expected - pc.done; if (pc.past) missing = true; }
       late = late || x.late; ext = ext || !!ex;
       return `<td class="c"><button class="cell ${scoreCls(x.score, x.started)}" data-s="${s.id}" data-a="${a.id}">
         <b>${x.started ? x.score : (sched ? "—" : "·")}</b><small>${x.done}/${x.total} done</small>
-        ${x.late ? `<span class="tag">late</span>` : ""}${ex ? `<span class="tag ext">ext</span>` : ""}</button></td>`; }).join("");
-    return [s.id, { cells, avg: n ? tot / n : null, late, ext, missing }]; }));
-  const stats = [["all","All students", () => true], ["below","Avg below 70", s => { const v = info.get(s.id).avg; return v != null && v < 70; }],
-                 ["missing","Missing work", s => info.get(s.id).missing], ["late","Late work", s => info.get(s.id).late], ["ext","Extension", s => info.get(s.id).ext]];
-  const statFn = () => (stats.find(x => x[0] === S.gstat) || stats[0])[2];
+        ${x.late ? `<span class="tag">late</span>` : ""}${ex ? `<span class="tag ext">ext</span>` : ""}${pc && pc.behind && !pc.past ? `<span class="tag behind">behind</span>` : ""}</button></td>`; }).join("");
+    return [s.id, { cells, paces, avg: n ? tot / n : null, late, ext, missing, behind, gap }]; }));
+  const stats = [["all","All students", () => true],
+                 ["behind","Behind pace", s => info.get(s.id).behind],
+                 ["missing","Missing (past due)", s => info.get(s.id).missing],
+                 ["below", one ? "Score below 70" : "Avg below 70", s => { const v = info.get(s.id).avg; return v != null && v < 70; }],
+                 ["late","Late work", s => info.get(s.id).late], ["ext","Extension", s => info.get(s.id).ext]];
+  if (!stats.some(x => x[0] === S.gstat)) S.gstat = "all";
+  const statFn = () => stats.find(x => x[0] === S.gstat)[2];
   const secCount = id => all.filter(x => id === "all" || x.section === id).length;
   const statCount = f => all.filter(x => inSec(x) && f(x)).length;
   const nz = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
@@ -339,11 +366,16 @@ function renderGrades() {
   const shown = () => { const ws = nz(S.gq).split(" ").filter(Boolean), f = statFn();
     return all.filter(x => inSec(x) && f(x) && hit(x, ws)).sort((p, q) => {
       if (S.gsort === "avg") { const a = info.get(p.id).avg, b = info.get(q.id).avg; if (a !== b) return a == null ? 1 : b == null ? -1 : a - b; }
+      if (S.gsort === "gap") { const a = info.get(p.id).gap, b = info.get(q.id).gap; if (a !== b) return b - a; }
       if (S.gsort === "sec") { const c = String(SL(p.section)).localeCompare(String(SL(q.section))); if (c) return c; }
       return p.last.localeCompare(q.last) || p.first.localeCompare(q.first); }); };
+  const paceCell = pc => !pc ? `<span class="mutedtxt">not open</span>`
+    : pc.finished ? `<span class="good">Finished ✓</span>`
+    : pc.behind ? `<span class="bad"><b>${pc.past ? "Past due" : "Behind"}</b></span><br><small class="mutedtxt">${pc.done} of ${pc.expected} expected${pc.day && !pc.past ? ` (Day ${pc.day} by ${fmtYMD(pc.target)})` : ""}</small>`
+    : `<span class="good">On pace</span><br><small class="mutedtxt">${pc.done}/${pc.total} done${pc.expected ? `, ${pc.expected} expected` : ""}</small>`;
   app.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Gradebook</h1>
-      <p class="sub">Scores out of 100 update live as students work. ${byGroup ? "Grade-group scores are the average of the lessons scheduled for that section." : "Click any score for question-by-question detail, an extension, or a reset."}</p></div>
+      <p class="sub">Scores out of 100 update live as students work. Click any score for question-by-question detail, an extension, or a reset.</p></div>
       <div class="row">${up}<button class="btn alt" id="rf">↻ Refresh</button></div></div>
     ${!all.length ? `<div class="card">No students yet. Add them on the <b>Roster & PINs</b> tab.</div>` : `
     <div class="card rtools">
@@ -351,36 +383,38 @@ function renderGrades() {
       <div class="rrow"><span class="rlab">Section</span><div class="chips">
         <button class="chip ${S.sec === "all" ? "on" : ""}" data-sec="all">All <span>${secCount("all")}</span></button>
         ${S.data.sections.map(c => `<button class="chip ${S.sec === c.id ? "on" : ""}" data-sec="${esc(c.id)}">${esc(c.label || c.id)} <span>${secCount(c.id)}</span></button>`).join("")}</div></div>
+      <div class="rrow"><span class="rlab">Assignment</span><div class="chips">
+        <button class="chip ${!one ? "on" : ""}" data-asg="all">All in Unit ${esc(S.unit)}</button>
+        ${unitAs.map(a => `<button class="chip ${one && one.id === a.id ? "on" : ""}" data-asg="${esc(a.id)}">${esc(shortLabel(a))}</button>`).join("")}</div></div>
       <div class="rrow"><span class="rlab">Show</span><div class="chips">
-        ${stats.map(([k, l, f]) => `<button class="chip ${S.gstat === k ? "on" : ""}" data-stat="${k}">${l} <span>${statCount(f)}</span></button>`).join("")}</div>
-        <span class="rlab" style="margin-left:auto">Sort</span><div class="seg"><button data-sort="last" class="${S.gsort === "last" ? "on" : ""}">Last name</button><button data-sort="sec" class="${S.gsort === "sec" ? "on" : ""}">Section</button><button data-sort="avg" class="${S.gsort === "avg" ? "on" : ""}">Lowest avg</button></div></div>
+        ${stats.map(([k, l, f]) => `<button class="chip ${S.gstat === k ? "on" : ""}" data-stat="${k}">${l} <span>${statCount(f)}</span></button>`).join("")}</div></div>
+      <div class="rrow"><span class="rlab">Sort</span><div class="seg"><button data-sort="last" class="${S.gsort === "last" ? "on" : ""}">Last name</button><button data-sort="sec" class="${S.gsort === "sec" ? "on" : ""}">Section</button><button data-sort="gap" class="${S.gsort === "gap" ? "on" : ""}">Furthest behind</button><button data-sort="avg" class="${S.gsort === "avg" ? "on" : ""}">Lowest ${one ? "score" : "avg"}</button></div></div>
     </div>
     <div class="card" style="padding:0">
       <div class="row" style="justify-content:space-between;padding:12px 16px"><b id="gcount"></b><div class="row"><button class="btn alt sm" id="gclear" style="display:none">Clear search & filters</button><button class="btn sm" id="gmail">✉ Email these students</button></div></div>
       <div id="gtable" class="scroll" style="max-height:72vh;overflow:auto"></div>
     </div>
-    <p class="mutedtxt">${byGroup ? "Small numbers under each group score are its lesson scores. Click a group score to open its first lesson; switch to <b>Lessons</b> for each lesson's detail." : ""} Avg counts every ${byGroup ? "column" : "assignment"} scheduled for that student's section (unfinished work counts as 0). "·" means not scheduled for that section yet. "Missing work" lists students with an assignment in this unit that is past due and not finished.</p>`}`;
+    <p class="mutedtxt">"Behind pace" means a student has finished fewer questions than they should have by today: everything once it's due, otherwise each Day whose <b>finish by</b> date has passed (set on the Schedule tab). If an assignment has no finish-by dates, the pace is spread evenly from open to due. "Missing" means past due and not finished. ${one ? "" : `Avg counts every assignment scheduled for that student's section (unfinished work counts as 0). `}"·" means not scheduled for that section yet. Pick one assignment above to see each student's pace and to email about just that assignment.</p>`}`;
   document.getElementById("rf").onclick = refresh;
-  wireUnitPicker(renderGrades);
+  wireUnitPicker(() => { S.gasg = "all"; renderGrades(); });
   if (!all.length) return;
   const draw = () => {
     const list = shown();
     const refSec = S.sec === "all" ? (list[0] && list[0].section) || (all[0] && all[0].section) : S.sec;
     const showSec = S.sec === "all";
-    const head = byGroup
-      ? cols.map(c => `<th class="c" title="${esc(c.lessons.map(a => a.title).join("\n"))}">${esc(c.short)}<br><span style="text-transform:none;font-weight:500">${c.group ? c.lessons.map(shortLabel).join(", ") : (c.lessons[0].dates[refSec] ? "due " + fmtD(c.lessons[0].dates[refSec].due) : "not scheduled")}</span></th>`).join("")
-      : as.map(a => { const d = a.dates[refSec];
-          return `<th class="c" title="${esc(a.title)}">${esc(shortLabel(a))}<br><span style="text-transform:none;font-weight:500">${d ? "due " + fmtD(d.due) : "not scheduled"}</span></th>`; }).join("");
+    const head = as.map(a => { const d = a.dates[refSec];
+        return `<th class="c" title="${esc(a.title)}">${esc(shortLabel(a))}<br><span style="text-transform:none;font-weight:500">${d ? "due " + fmtD(d.due) : "not scheduled"}</span></th>`; }).join("");
     document.getElementById("gtable").innerHTML = `<table class="t">
-      <thead><tr><th class="sticky">Student</th>${showSec ? "<th>Sec</th>" : ""}${head}<th class="c">Avg</th></tr></thead><tbody>
+      <thead><tr><th class="sticky">Student</th>${showSec ? "<th>Sec</th>" : ""}${head}<th class="c">${one ? "Pace" : "Avg"}</th></tr></thead><tbody>
       ${list.map(s => { const i = info.get(s.id);
         return `<tr><td class="sticky"><b>${esc(s.last)}</b>, ${esc(s.first)}</td>${showSec ? `<td><span class="tag sec">${esc(SL(s.section))}</span></td>` : ""}${i.cells}
-          <td class="c"><b>${i.avg != null ? r1(i.avg) : "—"}</b></td></tr>`; }).join("")
+          <td class="c">${one ? paceCell(i.paces[one.id]) : `<b>${i.avg != null ? r1(i.avg) : "—"}</b>`}</td></tr>`; }).join("")
         || `<tr><td colspan="99" class="mutedtxt" style="padding:18px">No students match.</td></tr>`}</tbody></table>`;
     const vals = list.map(s => info.get(s.id).avg).filter(v => v != null);
     document.getElementById("gcount").textContent = `Showing ${list.length} student${list.length === 1 ? "" : "s"}` + (S.sec === "all" ? " in all sections" : " in " + SL(S.sec))
-      + (vals.length ? ` · class avg ${r1(vals.reduce((p, q) => p + q, 0) / vals.length)}` : "");
-    document.getElementById("gclear").style.display = (S.gq || S.gstat !== "all" || S.sec !== "all") ? "" : "none";
+      + (vals.length ? ` · ${one ? "average score" : "class avg"} ${r1(vals.reduce((p, q) => p + q, 0) / vals.length)}` : "");
+    document.getElementById("gclear").style.display = (S.gq || S.gstat !== "all" || S.sec !== "all" || one) ? "" : "none";
+    document.getElementById("gmail").disabled = !list.length;
   };
   draw();
   const gq = document.getElementById("gq");
@@ -388,38 +422,43 @@ function renderGrades() {
   gq.onkeydown = e => { if (e.key === "Escape") { gq.value = S.gq = ""; draw(); } };
   if (S.gq) { gq.focus(); gq.setSelectionRange(gq.value.length, gq.value.length); }
   app.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => { S.sec = b.dataset.sec; ss.set("aps_tsec", S.sec); renderGrades(); });
+  app.querySelectorAll("[data-asg]").forEach(b => b.onclick = () => { S.gasg = b.dataset.asg; renderGrades(); });
   app.querySelectorAll("[data-stat]").forEach(b => b.onclick = () => { S.gstat = b.dataset.stat; renderGrades(); });
   app.querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { S.gsort = b.dataset.sort; renderGrades(); });
-  document.getElementById("gclear").onclick = () => { S.gq = ""; S.gstat = "all"; S.sec = "all"; ss.set("aps_tsec", "all"); renderGrades(); };
-  app.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { S.gview = b.dataset.gv; ss.set("aps_gview", S.gview); renderGrades(); });
+  document.getElementById("gclear").onclick = () => { S.gq = ""; S.gstat = "all"; S.gasg = "all"; S.sec = "all"; ss.set("aps_tsec", "all"); renderGrades(); };
   document.getElementById("gtable").onclick = e => { const b = e.target.closest(".cell"); if (b) detail(+b.dataset.s, b.dataset.a); };
-  document.getElementById("gmail").onclick = () => emailStudents(shown(), sm);
+  document.getElementById("gmail").onclick = () => emailStudents(shown(), sm, as, one);
 }
 
 // ---------------- EMAIL STUDENTS ----------------
-// Builds Outlook drafts (web or desktop app) from the students currently shown in the gradebook.
+// Builds Outlook drafts (web or desktop app) from the students currently shown in the gradebook,
+// about the assignment(s) in focus (one picked assignment, or every assignment in the unit).
 const MAIL_DEFAULTS = {
+  behind: { subject: "AP Stats homework: {assignment}",
+         body: "Hi AP Stats students,\n\nYou're behind on the {assignment} homework. {pace}\n\nLog in at bit.ly/APStatsHW and get caught up. If you get stuck, Hint 1 is free on every question, and a Study Hub link appears after 2 wrong tries. Bring your questions to class!\n\n{teacher}" },
   all: { subject: "AP Stats homework reminder",
          body: "Hi AP Stats students,\n\nThis is a reminder that you have AP Stats homework that isn't finished yet. Log in at bit.ly/APStatsHW and start with the Current assignments at the top.\n\nIf you get stuck, Hint 1 is free on every question, and a Study Hub link appears after 2 wrong tries. Bring your questions to class!\n\n{teacher}" },
-  assignment: { subject: "Missing homework: {assignment}",
-         body: "Hi AP Stats students,\n\nYou haven't finished the {assignment} homework, which was due {due}. Late work loses 2% per school day, so please finish it as soon as you can at bit.ly/APStatsHW.\n\nIf you get stuck, Hint 1 is free on every question, and a Study Hub link appears after 2 wrong tries. Bring your questions to class!\n\n{teacher}" },
   student: { subject: "Your AP Stats homework status",
          body: "Hi {first},\n\nHere's where you stand on AP Stats homework:\n{status}\n\nLog in at bit.ly/APStatsHW to keep going. If you get stuck, Hint 1 is free on every question, and a Study Hub link appears after 2 wrong tries.\n\n{teacher}" }
 };
-function emailStudents(list, sm) {
-  const now = new Date(), teacher = S.data.me ? S.data.me.name : "";
+function emailStudents(list, sm, as, one) {
+  const teacher = S.data.me ? S.data.me.name : "";
   const withEmail = list.filter(x => x.email), noEmail = list.filter(x => !x.email);
   if (!S.mail) { let saved = null; try { saved = JSON.parse(localStorage.getItem("aps_mail") || "null"); } catch (e) {}
-    S.mail = Object.assign({ mode: "assignment", app: "web", t: {} }, saved || {}); }
+    S.mail = Object.assign({ mode: "behind", app: "web", t: {} }, saved || {}); }
+  if (S.mail.mode === "assignment") S.mail.mode = "behind";       // older saved choice
+  if (S.mail.t) delete S.mail.t.assignment;
   const tpl = m => Object.assign({}, MAIL_DEFAULTS[m], S.mail.t[m] || {});
   const save = () => { try { localStorage.setItem("aps_mail", JSON.stringify(S.mail)); } catch (e) {} };
-  const unitAs = S.data.assignments.filter(a => a.unit === S.unit);
-  const dueOf = (x, a) => { const e = extFor(x.id, a.id), d = a.dates[x.section]; return e ? e.due : d && d.due; };
-  const statusOf = x => unitAs.filter(a => a.dates[x.section] && new Date(a.dates[x.section].opens) <= now).map(a => {
-      const v = summary(x, a, sm), due = dueOf(x, a), past = due && new Date(due) <= now;
-      return `• ${nm(a)}, due ${fmtD(due)}: ` + (v.done >= v.total ? `finished ✓, score ${v.score}` : `${v.done} of ${v.total} questions done, score ${v.score}${past ? " (past due)" : ""}`);
-    }).join("\n") || "• Nothing is open in this unit yet.";
-  const nm = a => a.title.replace(/^HW:\s*/, "").replace(/\s*\((.*)\)$/, " $1");   // "HW: Unit 2b (Part 1)" → "Unit 2b Part 1"
+  const paceText = pc => pc.past
+    ? `It was due ${fmtD(pc.due)} and isn't finished yet (${pc.done} of ${pc.total} questions done). Late work loses 2% per school day, so please finish it as soon as you can.`
+    : pc.day ? `To stay on pace, you should have finished Day ${pc.day} (through Question ${pc.upto}) by ${fmtYMD(pc.target)}. The whole assignment is due ${fmtD(pc.due)}.`
+    : `It's due ${fmtD(pc.due)}, and you're behind where you should be by now.`;
+  const statusOf = x => as.map(a => [a, paceOf(x, a, sm)]).filter(([, pc]) => pc).map(([a, pc]) =>
+      `• ${asgName(a)}, due ${fmtD(pc.due)}: ` + (pc.finished ? `finished ✓, score ${pc.score}`
+        : `${pc.done} of ${pc.total} questions done` + (pc.past ? " (past due)"
+          : pc.behind ? (pc.day ? `. To be on pace you should have ${pc.expected} done (Day ${pc.day}, finish by ${fmtYMD(pc.target)}).` : `. You're behind pace (${pc.expected} expected by now).`)
+          : " (on pace)"))).join("\n") || "• Nothing is open yet.";
   const fill = (t, v) => t.replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m);
   const drafts = () => {
     const t = tpl(S.mail.mode);
@@ -427,15 +466,17 @@ function emailStudents(list, sm) {
       subject: fill(t.subject, { teacher }), body: fill(t.body, { teacher }) }] : [];
     if (S.mail.mode === "student") return withEmail.map(x => ({ label: `${x.first} ${x.last} (${SL(x.section)})`, to: [x.email],
       subject: fill(t.subject, { first: x.first, teacher }), body: fill(t.body, { first: x.first, teacher, status: statusOf(x) }) }));
-    const groups = new Map();   // one per missing assignment + due date (A-day and B-day sections can differ)
-    for (const a of unitAs) for (const x of withEmail) {
-      const due = dueOf(x, a); if (!due || new Date(due) > now) continue;
-      const v = summary(x, a, sm); if (v.done >= v.total) continue;
-      const k = a.id + "|" + fmtD(due); if (!groups.has(k)) groups.set(k, { a, due, xs: [] }); groups.get(k).xs.push(x);
+    // one draft per assignment and pace point (A-day and B-day due dates can differ), to the students behind on it
+    const groups = new Map();
+    for (const a of as) for (const x of withEmail) {
+      const pc = paceOf(x, a, sm); if (!pc || !pc.behind) continue;
+      const k = [a.id, fmtD(pc.due), pc.past ? "past" : pc.day || "lin"].join("|");
+      if (!groups.has(k)) groups.set(k, { a, pc, xs: [] }); groups.get(k).xs.push(x);
     }
-    return [...groups.values()].map(g => ({ label: `${nm(g.a)}, due ${fmtD(g.due)}: ${g.xs.length} student${g.xs.length === 1 ? "" : "s"} (BCC)`,
-      bcc: g.xs.map(x => x.email), names: g.xs.map(x => x.first + " " + x.last[0] + ".").join(", "),
-      subject: fill(t.subject, { assignment: nm(g.a), due: fmtD(g.due), teacher }), body: fill(t.body, { assignment: nm(g.a), due: fmtD(g.due), teacher }) }));
+    return [...groups.values()].map(g => { const v = { assignment: asgName(g.a), due: fmtD(g.pc.due), pace: paceText(g.pc), teacher };
+      return { label: `${asgName(g.a)}: ${g.pc.past ? "past due " + fmtD(g.pc.due) : g.pc.day ? `behind Day ${g.pc.day} (finish by ${fmtYMD(g.pc.target)})` : "behind pace"} · ${g.xs.length} student${g.xs.length === 1 ? "" : "s"} (BCC)`,
+        bcc: g.xs.map(x => x.email), names: g.xs.map(x => x.first + " " + x.last[0] + ".").join(", "),
+        subject: fill(t.subject, v), body: fill(t.body, v).replace(/\{pace\}/g, "") }; });
   };
   const url = d => {
     if (S.mail.app === "web") {
@@ -451,25 +492,26 @@ function emailStudents(list, sm) {
   const draw = () => {
     const t = tpl(S.mail.mode), ds = drafts();
     const help = { all: "Everyone in the list gets the same email. They're in BCC, so they can't see each other.",
-      assignment: "One email per past-due assignment, sent to the students in the list who haven't finished it (BCC). Placeholders: {assignment}, {due}, {teacher}.",
-      student: "A personal email for each student, opened one at a time. Placeholders: {first}, {status} (their open assignments with progress and score), {teacher}." }[S.mail.mode];
+      behind: "One email per assignment, sent only to the students in the list who are behind on it (BCC). Past-due and not-yet-due students get separate emails. Placeholders: {assignment}, {due}, {pace} (a sentence saying where they should be by now), {teacher}.",
+      student: "A personal email for each student, opened one at a time. Placeholders: {first}, {status} (their progress and pace on " + (one ? asgName(one) : "each open assignment") + "), {teacher}." }[S.mail.mode];
     ov.innerHTML = `<div class="modal" style="max-width:760px">
       <h2><span>✉ Email ${list.length} student${list.length === 1 ? "" : "s"}</span><button class="x" id="cl">×</button></h2>
-      <p class="mutedtxt" style="margin-top:-6px">From the gradebook list you have showing (${esc(S.sec === "all" ? "all sections" : SL(S.sec))}, Unit ${esc(S.unit)}). Each draft opens in Outlook so you can read it and press Send.</p>
+      <p class="mutedtxt" style="margin-top:-6px">From the gradebook list you have showing: ${esc(S.sec === "all" ? "all sections" : SL(S.sec))}, ${esc(one ? asgName(one) : "all of Unit " + S.unit)}. Each draft opens in Outlook so you can read it and press Send.</p>
       ${noEmail.length ? `<div class="err" style="font-weight:500">No email on file for ${noEmail.map(x => esc(x.first + " " + x.last)).join(", ")}. Add it on the Roster & PINs tab.</div>` : ""}
       <div class="rrow"><span class="rlab">Send as</span><div class="seg">
-        <button data-mode="assignment" class="${S.mail.mode === "assignment" ? "on" : ""}">One per missing assignment</button>
-        <button data-mode="all" class="${S.mail.mode === "all" ? "on" : ""}">One email to all</button>
-        <button data-mode="student" class="${S.mail.mode === "student" ? "on" : ""}">One per student</button></div></div>
+        <button data-mode="behind" class="${S.mail.mode === "behind" ? "on" : ""}">Behind, by assignment</button>
+        <button data-mode="student" class="${S.mail.mode === "student" ? "on" : ""}">One per student</button>
+        <button data-mode="all" class="${S.mail.mode === "all" ? "on" : ""}">One email to all</button></div></div>
       <p class="mutedtxt" style="margin:8px 0 0">${esc(help)}</p>
       <label style="display:block;margin-top:12px;font-weight:700">Subject<input id="msub" type="text" style="width:100%;margin-top:4px" value="${esc(t.subject)}"></label>
       <label style="display:block;margin-top:10px;font-weight:700">Message<textarea id="mbody" style="width:100%;min-height:240px;margin-top:4px;font-weight:400">${esc(t.body)}</textarea></label>
       <div class="row" style="justify-content:space-between;margin-top:6px"><button class="btn alt sm" id="mreset">Restore default wording</button>
         <div class="row"><span class="rlab" style="min-width:0">Open in</span><div class="seg"><button data-app="web" class="${S.mail.app === "web" ? "on" : ""}">Outlook on the web</button><button data-app="app" class="${S.mail.app === "app" ? "on" : ""}">Outlook app</button></div></div></div>
-      <h2 style="margin-top:18px">${ds.length} draft${ds.length === 1 ? "" : "s"}</h2>
-      ${!ds.length ? `<p class="mutedtxt">${S.mail.mode === "assignment" ? "Nobody in this list has a past-due assignment left unfinished in this unit. Try One email to all or One per student." : "Nobody in this list has an email on file."}</p>` : `
-      ${S.mail.mode === "student" && ds.length > 1 ? `<div class="row" style="margin-bottom:8px"><button class="btn" id="mnext">Open next draft</button><span class="mutedtxt">${opened.size} of ${ds.length} opened</span></div>` : ""}
-      <div style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px">
+      <div class="row" style="justify-content:space-between;margin-top:18px"><h2 style="margin:0">${ds.length} draft${ds.length === 1 ? "" : "s"}</h2><button class="btn alt sm" id="mprev" ${ds.length ? "" : "disabled"}>Preview first draft</button></div>
+      <pre id="mpv" style="display:none;white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.9rem;margin:8px 0"></pre>
+      ${!ds.length ? `<p class="mutedtxt">${S.mail.mode === "behind" ? "Nobody in this list is behind on " + esc(one ? asgName(one) : "an open assignment in this unit") + ". Nice! (Or try One per student / One email to all.)" : "Nobody in this list has an email on file."}</p>` : `
+      ${S.mail.mode === "student" && ds.length > 1 ? `<div class="row" style="margin:8px 0"><button class="btn" id="mnext">Open next draft</button><span class="mutedtxt">${opened.size} of ${ds.length} opened</span></div>` : ""}
+      <div style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px">
         ${ds.map((d, i) => `<div class="row" style="justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
           <div><b>${opened.has(i) ? "✓ " : ""}${esc(d.label)}</b>${d.names ? `<div class="mutedtxt" style="font-size:.85rem">${esc(d.names)}</div>` : ""}</div>
           <button class="btn ${opened.has(i) ? "alt " : ""}sm" data-open="${i}">${opened.has(i) ? "Open again" : "Open in Outlook"}</button></div>`).join("")}
@@ -482,6 +524,8 @@ function emailStudents(list, sm) {
     ov.querySelector("#msub").oninput = keep;
     ov.querySelector("#mbody").oninput = keep;
     ov.querySelector("#mreset").onclick = () => { delete S.mail.t[S.mail.mode]; save(); draw(); };
+    const pv = ov.querySelector("#mprev"); if (pv) pv.onclick = () => { keep(); const d = drafts()[0]; const el = ov.querySelector("#mpv");
+      el.style.display = el.style.display === "none" ? "block" : "none"; el.textContent = `Subject: ${d.subject}\n\n${d.body}`; };
     const open = i => { keep(); const d = drafts()[i]; opened.add(i);
       if (S.mail.app === "web") window.open(url(d), "_blank"); else window.location.href = url(d); draw(); };
     ov.querySelectorAll("[data-open]").forEach(b => b.onclick = () => open(+b.dataset.open));
