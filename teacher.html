@@ -433,6 +433,7 @@ function renderGrades() {
 // ---------------- EMAIL STUDENTS ----------------
 // Builds Outlook drafts (web or desktop app) from the students currently shown in the gradebook,
 // about the assignment(s) in focus (one picked assignment, or every assignment in the unit).
+const MAIL_BATCH = 10;   // drafts opened per click of "Open all"
 const MAIL_DEFAULTS = {
   behind: { subject: "AP Stats homework: {assignment}",
          body: "Hi AP Stats students,\n\nYou're behind on the {assignment} homework. {pace}\n\nLog in at bit.ly/APStatsHW and get caught up. If you get stuck, Hint 1 is free on every question, and a Study Hub link appears after 2 wrong tries. Bring your questions to class!\n\n{teacher}" },
@@ -510,7 +511,13 @@ function emailStudents(list, sm, as, one) {
       <div class="row" style="justify-content:space-between;margin-top:18px"><h2 style="margin:0">${ds.length} draft${ds.length === 1 ? "" : "s"}</h2><button class="btn alt sm" id="mprev" ${ds.length ? "" : "disabled"}>Preview first draft</button></div>
       <pre id="mpv" style="display:none;white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.9rem;margin:8px 0"></pre>
       ${!ds.length ? `<p class="mutedtxt">${S.mail.mode === "behind" ? "Nobody in this list is behind on " + esc(one ? asgName(one) : "an open assignment in this unit") + ". Nice! (Or try One per student / One email to all.)" : "Nobody in this list has an email on file."}</p>` : `
-      ${S.mail.mode === "student" && ds.length > 1 ? `<div class="row" style="margin:8px 0"><button class="btn" id="mnext">Open next draft</button><span class="mutedtxt">${opened.size} of ${ds.length} opened</span></div>` : ""}
+      ${ds.length > 1 ? (() => { const left = ds.length - opened.size, batch = Math.min(left, MAIL_BATCH);
+        return `<div class="row" style="margin:8px 0;align-items:center">
+          ${S.mail.app === "web" ? `<button class="btn" id="mall" ${left ? "" : "disabled"}>${!left ? "All drafts opened ✓" : batch === left ? `Open ${left === ds.length ? "all " : "the last "}${left} draft${left === 1 ? "" : "s"}` : `Open next ${batch} drafts`}</button>` : ""}
+          <button class="btn ${S.mail.app === "web" ? "alt" : ""}" id="mnext" ${left ? "" : "disabled"}>Open next draft</button>
+          <span class="mutedtxt">${opened.size} of ${ds.length} opened${S.mail.app === "web" && ds.length > MAIL_BATCH ? ` · opens ${MAIL_BATCH} windows at a time so Outlook keeps up` : ""}</span></div>
+          ${S.mail.app === "web" ? "" : `<p class="mutedtxt" style="margin:0 0 8px">Opening several drafts at once works with <b>Outlook on the web</b>. The Outlook app takes them one at a time.</p>`}
+          <div class="err" id="mblock" style="display:none;font-weight:500">Your browser blocked the extra windows. Look for the 🚫 pop-up icon at the right end of the address bar, choose <b>Always allow pop-ups and redirects</b> from this site, click Done, then click the button again. (You only have to do this once.)</div>`; })() : ""}
       <div style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px">
         ${ds.map((d, i) => `<div class="row" style="justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--line);flex-wrap:nowrap">
           <div><b>${opened.has(i) ? "✓ " : ""}${esc(d.label)}</b>${d.names ? `<div class="mutedtxt" style="font-size:.85rem">${esc(d.names)}</div>` : ""}</div>
@@ -530,6 +537,17 @@ function emailStudents(list, sm, as, one) {
       if (S.mail.app === "web") window.open(url(d), "_blank"); else window.location.href = url(d); draw(); };
     ov.querySelectorAll("[data-open]").forEach(b => b.onclick = () => open(+b.dataset.open));
     const nx = ov.querySelector("#mnext"); if (nx) nx.onclick = () => { const i = ds.findIndex((d, j) => !opened.has(j)); if (i >= 0) open(i); };
+    const ma = ov.querySelector("#mall"); if (ma) ma.onclick = () => {
+      keep(); const all = drafts(), todo = all.map((d, i) => i).filter(i => !opened.has(i)).slice(0, MAIL_BATCH);
+      let blocked = false;
+      todo.forEach((i, k) => {     // each draft in its own window, cascaded so they're easy to click through
+        const w = window.open(url(all[i]), "aps_mail_" + Date.now() + "_" + i,
+          `popup=yes,width=1000,height=820,left=${40 + (k % 8) * 36},top=${30 + (k % 8) * 30}`);
+        if (w) opened.add(i); else blocked = true;
+      });
+      draw();
+      if (blocked) ov.querySelector("#mblock").style.display = "block";
+    };
   };
   draw();
   ov.onclick = e => { if (e.target === ov) ov.remove(); };
