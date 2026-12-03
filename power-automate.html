@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power Automate Setup</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--blue:#4B9CD3;--blue-dk:#1F6FA8;--blue-lt:#EAF4FB;--orange:#F56600;--orange-lt:#FFF1E6;--ink:#1B2733;--muted:#5B6B7A;--line:#DCE6EE;--bg:#F5F8FB;--good:#2E7D32;--bad:#C62828}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+  header{background:var(--blue);color:#fff;padding:22px 16px 18px;border-bottom:5px solid var(--orange)}
+  header .in, main{max-width:860px;margin:0 auto}
+  header small{display:block;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;opacity:.85;font-size:.75rem}
+  header h1{margin:4px 0 2px;font-size:1.7rem}
+  header p{margin:0;opacity:.95}
+  main{padding:18px 16px 60px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:16px 0}
+  h2{margin:0 0 6px;font-size:1.25rem;color:var(--blue-dk)}
+  h2 .n{display:inline-flex;width:30px;height:30px;border-radius:15px;background:var(--orange);color:#fff;align-items:center;justify-content:center;font-size:1rem;margin-right:8px;vertical-align:2px}
+  ol{padding-left:22px;margin:8px 0} li{margin:7px 0}
+  b.ui{background:var(--blue-lt);color:var(--blue-dk);border-radius:6px;padding:1px 6px;font-weight:700;white-space:nowrap}
+  code{background:#F1F4F7;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.92em}
+  .tip{background:var(--orange-lt);border-left:4px solid var(--orange);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:.95rem}
+  .ok{background:#EAF6EC;border-left:4px solid var(--good);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:.95rem}
+  .flow{display:flex;flex-direction:column;align-items:center;gap:0;margin:14px 0 4px}
+  .box{width:min(100%,520px);border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:10px 14px}
+  .box > b{display:block} .box span{color:var(--muted);font-size:.9rem}
+  .box.t{border-color:var(--blue)} .arrow{color:var(--muted);font-size:1.2rem;line-height:1.6}
+  table{border-collapse:collapse;width:100%;font-size:.95rem;margin:8px 0}
+  td,th{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:var(--blue-lt);color:var(--blue-dk)}
+  details{margin:10px 0} summary{cursor:pointer;font-weight:700;color:var(--blue-dk)}
+  pre{white-space:pre-wrap;background:#F7F9FB;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;font-size:.93rem}
+  .copy{float:right;background:var(--blue-dk);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer;font-family:inherit}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <small>AP Stats Homework · Teacher guide</small>
+  <h1>⚡ Automatic emails with Power Automate</h1>
+  <p>One-time setup, about 10 minutes. After that, emailing students is: filter → download → drop the file in a folder.</p>
+</div></header>
+<main>
+
+<div class="card">
+  <h2>How it works</h2>
+  <div class="flow">
+    <div class="box t"><b>1. Teacher dashboard</b><span>Filter the Gradebook, click <b class="ui">✉ Email these students</b>, then <b class="ui">⬇ Download send file</b>. It's an Excel file with one row per student: To, Subject, Body.</span></div>
+    <div class="arrow">↓</div>
+    <div class="box t"><b>2. OneDrive folder "AP Stats Emails"</b><span>You save or drag the file here.</span></div>
+    <div class="arrow">↓</div>
+    <div class="box t"><b>3. Your flow</b><span>Notices the new file, reads each row, and sends each email from your Outlook account.</span></div>
+  </div>
+  <div class="ok">Uses only standard connectors (OneDrive, Excel, Outlook), so no premium license is needed. Emails come from your own school address and land in your Sent Items.</div>
+</div>
+
+<div class="card">
+  <h2><span class="n">1</span>Make the folder</h2>
+  <ol>
+    <li>Open OneDrive (office.com → <b class="ui">OneDrive</b>, or <b class="ui">My files</b>).</li>
+    <li>Click <b class="ui">+ Add new</b> (or <b class="ui">+ Create or upload</b>) → <b class="ui">Folder</b>.</li>
+    <li>Name it exactly <code>AP Stats Emails</code>. Leave it in the top level of My files.</li>
+  </ol>
+</div>
+
+<div class="card">
+  <h2><span class="n">2</span>Build the flow</h2>
+  <p style="margin-top:0">Go to <b>make.powerautomate.com</b> and sign in with your school account. The finished flow looks like this:</p>
+  <div class="flow">
+    <div class="box"><b>When a file is created (properties only)</b><span>OneDrive for Business · Folder: /AP Stats Emails</span></div>
+    <div class="arrow">↓</div>
+    <div class="box"><b>Delay</b><span>1 minute (gives OneDrive time to finish saving the file)</span></div>
+    <div class="arrow">↓</div>
+    <div class="box"><b>List rows present in a table</b><span>Excel Online (Business) · File: ID from step 1 · Table: Emails</span></div>
+    <div class="arrow">↓</div>
+    <div class="box"><b>For each</b> <span>row in the table (value)</span>
+      <div class="box" style="margin-top:8px"><b>Send an email (V2)</b><span>Office 365 Outlook · To / Subject / Body from the row</span></div></div>
+  </div>
+
+  <h3>2a. Start the flow</h3>
+  <ol>
+    <li>Click <b class="ui">+ Create</b> on the left, then <b class="ui">Automated cloud flow</b>.</li>
+    <li>Flow name: <code>AP Stats homework emails</code></li>
+    <li>In <b>Choose your flow's trigger</b>, search <code>file is created</code> and pick <b class="ui">When a file is created (properties only)</b> with the blue <b>OneDrive for Business</b> icon. (Not the SharePoint one, and not the green personal OneDrive one.)</li>
+    <li>Click <b class="ui">Create</b>.</li>
+  </ol>
+  <div class="tip">If it asks you to sign in to a connection (OneDrive, Excel, or Outlook), click <b>Sign in</b> and choose your school account. That's normal the first time.</div>
+
+  <h3>2b. Step 1: the folder</h3>
+  <ol>
+    <li>Click the trigger card to open it.</li>
+    <li><b>Folder</b>: click the 📁 folder icon at the right end of the box → click <b>&gt;</b> next to the root → choose <b>AP Stats Emails</b>. It should read <code>/AP Stats Emails</code>.</li>
+    <li>Leave <b>Include subfolders</b> as No.</li>
+  </ol>
+
+  <h3>2c. Step 2: Delay</h3>
+  <ol>
+    <li>Click the <b class="ui">+</b> under the trigger → <b class="ui">Add an action</b>.</li>
+    <li>Search <code>delay</code> and pick <b class="ui">Delay</b> (Schedule).</li>
+    <li><b>Count</b>: <code>1</code> &nbsp; <b>Unit</b>: <code>Minute</code></li>
+  </ol>
+
+  <h3>2d. Step 3: read the Excel rows</h3>
+  <ol>
+    <li>Click <b class="ui">+</b> → <b class="ui">Add an action</b>. Search <code>list rows present</code> and pick <b class="ui">List rows present in a table</b> (Excel Online (Business), the green Excel icon).</li>
+    <li><b>Location</b>: <code>OneDrive for Business</code></li>
+    <li><b>Document Library</b>: <code>OneDrive</code></li>
+    <li><b>File</b>: <u>don't</u> use the folder icon. Click inside the box, then click the ⚡ lightning bolt (dynamic content) that appears next to it. Under <b>When a file is created (properties only)</b>, pick <b class="ui">ID</b>. (If you see "File identifier" instead of ID, pick that.)</li>
+    <li><b>Table</b>: the dropdown will be empty, which is expected. Type <code>Emails</code> straight into the box, or choose <b>Enter custom value</b> first and then type <code>Emails</code>.</li>
+  </ol>
+  <div class="tip">This is the step people usually get stuck on. The file changes every time, so the File box uses the ⚡ <b>ID</b> from step 1, and the Table name has to be typed in by hand: <code>Emails</code>.</div>
+
+  <h3>2e. Step 4: repeat for every row</h3>
+  <ol>
+    <li>Click <b class="ui">+</b> → <b class="ui">Add an action</b>. Search <code>for each</code> and pick <b class="ui">For each</b> (Control). In older screens it's called <b>Apply to each</b>.</li>
+    <li><b>Select an output from previous steps</b>: click in the box → ⚡ → under <b>List rows present in a table</b>, pick <b class="ui">value</b>.</li>
+  </ol>
+
+  <h3>2f. Step 5: send the email (inside the For each)</h3>
+  <ol>
+    <li>Click the <b class="ui">+</b> <u>inside</u> the For each box → <b class="ui">Add an action</b>. Search <code>send an email</code> and pick <b class="ui">Send an email (V2)</b> (Office 365 Outlook).</li>
+    <li>For each of the three boxes below, click in the box, click the <b>fx</b> button (Insert expression), paste the text, and click <b class="ui">Add</b> (or <b>OK</b>):
+      <table>
+        <tr><th style="width:22%">Box</th><th>Paste this expression</th><th style="width:12%"></th></tr>
+        <tr><td><b>To</b></td><td><code id="e1">item()?['To']</code></td><td><button class="copy" style="float:none" onclick="cp('e1',this)">Copy</button></td></tr>
+        <tr><td><b>Subject</b></td><td><code id="e2">item()?['Subject']</code></td><td><button class="copy" style="float:none" onclick="cp('e2',this)">Copy</button></td></tr>
+        <tr><td><b>Body</b></td><td><code id="e3">item()?['Body']</code></td><td><button class="copy" style="float:none" onclick="cp('e3',this)">Copy</button></td></tr>
+      </table>
+      Each box will then show a small purple/pink chip that says <b>item()?[...]</b>. That's correct.</li>
+  </ol>
+  <div class="tip">Why expressions? The file is new every time, so Power Automate can't preview its columns, and the To / Subject / Body choices usually don't show up in the ⚡ list. The expressions grab them straight from each row. (If To / Subject / Body <i>do</i> appear in the ⚡ list for you, picking them works too.)</div>
+
+  <h3>2g. Save</h3>
+  <ol><li>Click <b class="ui">Save</b> (top right). Wait for "Your flow is ready."</li></ol>
+</div>
+
+<div class="card">
+  <h2><span class="n">3</span>Test it (sends only to you)</h2>
+  <ol>
+    <li>On the teacher dashboard's <b>Gradebook</b>, pick any filter and click <b class="ui">✉ Email these students</b>.</li>
+    <li>In the orange Power Automate box, check <b class="ui">Test run</b> and type your school email.</li>
+    <li>Click <b class="ui">⬇ Download send file</b>. You get a file like <code>AP Stats emails 2026-12-03 0715 TEST.xlsx</code>.</li>
+    <li>Put it in <b>OneDrive → AP Stats Emails</b>: drag it onto the open folder in your browser, or use <b class="ui">Upload</b>.</li>
+    <li>Wait about 2–5 minutes. You should get 3 emails, each starting with <b>[TEST for <i>student name</i>]</b>.</li>
+  </ol>
+  <div class="ok">Got them? You're done. From now on, uncheck Test run, download, and drop the file in the folder.</div>
+  <details><summary>Nothing arrived?</summary>
+    <ol>
+      <li>In Power Automate, go to <b class="ui">My flows</b> → <b>AP Stats homework emails</b>. Under <b>28-day run history</b>, click the latest run. The step with a red ❗ is where it stopped, and clicking it shows the reason.</li>
+      <li><b>No run at all:</b> check that the trigger folder is <code>/AP Stats Emails</code> and that the file went into that folder (not a subfolder). The trigger checks every minute or so, so wait 5 minutes before worrying.</li>
+      <li><b>"No table was found with the name 'Emails'"</b> or <b>"file is locked"</b>: change the Delay to 2 minutes and drop in a new file.</li>
+      <li><b>"The template language expression … cannot be evaluated"</b> on Send an email: make sure Send an email (V2) is <u>inside</u> the For each box, and that the For each uses <b>value</b>.</li>
+      <li><b>Email shows &lt;br&gt; text:</b> in Send an email (V2), open <b>Advanced parameters</b> and make sure <b>Is HTML</b> is Yes (or not set).</li>
+      <li><b>Flow turned off:</b> on the flow page, click <b class="ui">Turn on</b>.</li>
+    </ol>
+  </details>
+</div>
+
+<div class="card">
+  <h2>Everyday use</h2>
+  <table>
+    <tr><th style="width:34%">You want to…</th><th>Do this</th></tr>
+    <tr><td>Nudge students behind on an assignment</td><td>Gradebook → pick the assignment → <b>Behind pace</b> → ✉ Email these students → <b>Behind, by assignment</b> → ⬇ Download send file → drop in the folder.</td></tr>
+    <tr><td>Send each student their own status</td><td>Same, but pick <b>One per student</b>. Each email lists that student's progress and pace.</td></tr>
+    <tr><td>Change the wording</td><td>Edit the Subject and Message in the email window before downloading. Your wording is remembered.</td></tr>
+    <tr><td>Check what went out</td><td>Look in your Outlook <b>Sent Items</b>, or the flow's run history.</td></tr>
+  </table>
+  <div class="tip">Each download is a new file, so each one sends exactly once. Dropping in the same file again (same name) won't resend it. Old files can be deleted from the folder any time.</div>
+</div>
+
+<div class="card">
+  <h2>Shortcut: let Copilot build it</h2>
+  <p style="margin-top:0">If your Power Automate home page has a box that says <b>"Describe it to design it"</b> (Copilot), you can paste this in. Then check each step against section 2 above, especially the File (⚡ ID) and Table (<code>Emails</code>) boxes, before you save.</p>
+  <button class="copy" onclick="navigator.clipboard.writeText(document.getElementById('cp').textContent);this.textContent='Copied ✓'">Copy</button>
+  <pre id="cp">When a file is created in my OneDrive for Business folder "/AP Stats Emails", wait 1 minute, then use Excel Online (Business) "List rows present in a table" on that new file (use the file's ID from the trigger) with the table named "Emails". Add a For each over the table's "value". Inside it, send an email (V2) from Office 365 Outlook where To is item()?['To'], Subject is item()?['Subject'], and Body is item()?['Body'] (the body is HTML).</pre>
+</div>
+
+</main>
+<script>
+function cp(id, b) { navigator.clipboard.writeText(document.getElementById(id).textContent).then(() => { b.textContent = "Copied ✓"; setTimeout(() => b.textContent = "Copy", 1500); }); }
+</script>
+</body>
+</html>
