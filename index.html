@@ -178,6 +178,35 @@
   .choice .box{width:20px;height:20px;border:2px solid #8FA6B8;border-radius:50%;flex:none;margin-top:1px;display:grid;place-items:center;font-size:13px;color:#fff}
   .choice.sq .box{border-radius:5px}
   .choice.sel{border-color:var(--blue);background:var(--blue-lt)}
+  .crow{display:flex;gap:6px;align-items:stretch;min-width:0}
+  .crow .choice{flex:1;min-width:0}
+  .elim{flex:none;align-self:center;width:34px;height:34px;background:#fff;border:1.5px solid #C9D7E2;border-radius:10px;color:#8FA6B8;font-size:1.05rem;font-weight:700;cursor:pointer;padding:0}
+  .elim:hover{border-color:var(--blue);color:var(--blue-dk)}
+  .crow.out .choice{opacity:.5}
+  .crow.out .ctext{text-decoration:line-through;text-decoration-thickness:2px}
+  .crow.out .elim{color:var(--blue-dk);border-color:var(--blue)}
+  mark.hl{color:inherit;border-radius:3px;padding:0 1px;cursor:pointer}
+  mark.hl-y{background:#FFF07A} mark.hl-b{background:#BFE3FF} mark.hl-p{background:#FFC9E3}
+  mark.hl.hn{box-shadow:inset 0 -2px 0 rgba(31,111,168,.55)}
+  mark.hl.hn:last-of-type::after{content:"📝";font-size:.75em;margin-left:2px;vertical-align:super}
+  .anntip{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:.88rem;color:var(--muted);background:#fff;border:1px dashed #C9D7E2;border-radius:10px;padding:7px 12px;margin:0 0 12px}
+  #annbar{position:absolute;z-index:70;display:none;gap:4px;align-items:center;background:#1B2733;border-radius:10px;padding:5px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #annbar.open{display:flex}
+  #annbar button{border:none;border-radius:7px;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;padding:6px 9px}
+  #annbar .sw{width:26px;height:26px;padding:0;border:2px solid #fff}
+  #annbar .nt{background:#fff;color:#1B2733}
+  #annpop{position:absolute;z-index:71;display:none;width:min(320px,calc(100vw - 24px));background:#fff;border:1px solid #C9D7E2;border-radius:12px;box-shadow:0 10px 28px rgba(27,39,51,.22);padding:12px}
+  #annpop.open{display:block}
+  #annpop .ah{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  #annpop .ah button{background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--muted)}
+  #annpop .sws{display:flex;gap:6px;margin-bottom:8px}
+  #annpop .sw{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+  #annpop .sw.on{border-color:#1B2733}
+  #annpop textarea{width:100%;min-height:80px;border:1.5px solid #C9D7E2;border-radius:8px;padding:8px;font:inherit;font-size:.92rem;resize:vertical}
+  #annpop .aa{display:flex;justify-content:space-between;margin-top:8px}
+  #annpop .aa button{font:inherit;font-weight:700;border-radius:8px;padding:6px 12px;cursor:pointer}
+  #annpop .del{background:#fff;border:1.5px solid #E6B3B3;color:#C62828}
+  #annpop .ok{background:var(--blue-dk);border:none;color:#fff}
   .choice.sel .box{background:var(--blue);border-color:var(--blue)}
   .choice:disabled{cursor:default}
   .choices.wrap{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
@@ -594,7 +623,8 @@ async function showParent(key) {
 // ---------------- ASSIGNMENT ----------------
 async function showAssignment(id) {
   app.innerHTML = `<div class="center">Loading…</div>`;
-  try { state.assignment = await rpc("aps_assignment", { p_token: state.token, p_assignment: id }); }
+  const annP = annLoad(id);
+  try { state.assignment = await rpc("aps_assignment", { p_token: state.token, p_assignment: id }); await annP; }
   catch (e) { if (e.message !== "__handled") app.innerHTML = `<div class="err">${esc(e.message)}</div><button class="back" onclick="showList()">← All homework</button>`; return; }
   state.pending = {}; state.confirm = null; state.feedback = {}; state.pick = {};
   renderAssignment();
@@ -624,6 +654,7 @@ function renderAssignment() {
       <div class="t"><b>${esc(a.title)}</b><small>${sub}</small></div>
       <div class="total" id="total">${fmt(a.score)}<small>of 100</small></div>
     </div>
+    <div class="anntip"><span>✏️ <b>Mark it up:</b> select words in a question to highlight them or add a note. Tap <b>⊘</b> to cross out an answer choice.</span><button class="linkbtn" id="annclear">Clear my marks</button></div>
     ${a.status === "late" ? `<div class="banner">This assignment is late. Questions you finish now lose 2% for each school day past the due date.</div>` : ""}
     <details class="rules"><summary>How scoring works</summary><ul>
       <li>You get <b>5 tries</b> per question. Each wrong try takes off <b>5%</b> of that question.</li>
@@ -637,6 +668,7 @@ function renderAssignment() {
     ${a.days && a.days.length ? `<div class="daynav" id="daynav"></div>` : ""}
     ${a.problems.map((pr, i) => dayHead(a, i + 1) + renderProblem(pr)).join("")}`;
   document.getElementById("back").onclick = showList;
+  document.getElementById("annclear").onclick = annClearAll;
   updateDays();
   wire();
 }
@@ -666,7 +698,7 @@ function renderProblem(pr) {
   return `<section class="prob">
     <div class="prob-h"><h2>${esc(pr.title)}</h2>${pr.tag ? `<span class="chip tag">${esc(pr.tag)}</span>` : ""}
       ${pr.ced ? `<span class="chip ced" title="AP Statistics CED topic">CED ${esc(pr.ced)}</span>` : ""}</div>
-    ${pr.stem ? `<div class="stem">${pr.stem}</div>` : ""}
+    ${pr.stem ? `<div class="stem" data-ann="s:${esc(pr.id)}">${pr.stem}</div>` : ""}
     <button class="desmos" data-calc>📈 Desmos calculator (AP version)</button>
     ${pr.parts.map(renderPart).join("")}
   </section>`;
@@ -710,7 +742,7 @@ function renderPart(p) {
   return `<div class="part" data-part="${p.id}">
     <div class="part-h">
       <div class="plabel">${esc(p.label) || "★"}</div>
-      <div class="prompt">${p.prompt}</div>
+      <div class="prompt" data-ann="p:${esc(p.id)}">${p.prompt}</div>
       <div class="pts">${fmt(p.points)} pts</div>
     </div>
     <div class="answer">${renderInput(p, locked, fb)}</div>
@@ -791,9 +823,10 @@ function renderInput(p, locked, fb) {
     const sel = multi ? (Array.isArray(cur) ? cur : []) : [cur];
     const short = p.spec.choices.every(c => c.html.replace(/<[^>]+>/g, "").length < 26);
     return `${multi ? `<div class="sub" style="margin:0 0 8px;font-size:.9rem">Select all that apply.</div>` : ""}
-      <div class="choices ${short ? "wrap" : ""}">${p.spec.choices.map(c => `
-      <button class="choice ${multi ? "sq" : ""} ${sel.includes(c.id) ? "sel" : ""}" data-f="choice" data-id="${c.id}" ${dis}>
-        <span class="box">${sel.includes(c.id) ? "✓" : ""}</span><span>${c.html}</span></button>`).join("")}</div>`;
+      <div class="choices ${short ? "wrap" : ""}">${p.spec.choices.map(c => { const out = annOut(p.id).includes(c.id); return `
+      <div class="crow ${out ? "out" : ""}"><button class="choice ${multi ? "sq" : ""} ${sel.includes(c.id) ? "sel" : ""}" data-f="choice" data-id="${c.id}" ${dis}>
+        <span class="box">${sel.includes(c.id) ? "✓" : ""}</span><span class="ctext">${c.html}</span></button>${locked ? "" : `
+        <button class="elim" data-elim="${c.id}" title="${out ? "Undo cross-out" : "Cross out this choice"}" aria-label="${out ? "Undo cross-out" : "Cross out this choice"}">${out ? "↺" : "⊘"}</button>`}</div>`; }).join("")}</div>`;
   }
   return "";
 }
@@ -832,6 +865,152 @@ function rerenderPart(pid) {
   updateDays();
   wire();
 }
+
+
+// ---------------- ANNOTATIONS ----------------
+// Bluebook-style tools: highlight words (3 colors) with an optional note, and cross out answer choices.
+// Saved per student per assignment on the server (aps_annot_*), with a copy on this device.
+const ANN = { aid: null, data: { hl: {}, el: {} }, timer: null, sel: null };
+const HLC = { y: "#FFF07A", b: "#BFE3FF", p: "#FFC9E3" };
+const annKey = aid => "aps_ann_" + (state.me ? state.me.name + "_" + state.me.section : "x") + "_" + aid;
+async function annLoad(aid) {
+  ANN.aid = aid; ANN.data = { hl: {}, el: {} }; annHide();
+  let local = null, remote = null;
+  try { local = JSON.parse(localStorage.getItem(annKey(aid)) || "null"); } catch (e) {}
+  try { remote = await rpc("aps_annot_get", { p_token: state.token, p_assignment: aid }); } catch (e) {}
+  const best = [remote, local].filter(x => x && (x.hl || x.el)).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+  if (best) ANN.data = { hl: best.hl || {}, el: best.el || {}, t: best.t || 0 };
+}
+function annSave() {
+  ANN.data.t = Date.now();
+  try { localStorage.setItem(annKey(ANN.aid), JSON.stringify(ANN.data)); } catch (e) {}
+  clearTimeout(ANN.timer);
+  const aid = ANN.aid, data = JSON.parse(JSON.stringify(ANN.data));
+  ANN.timer = setTimeout(() => { ANN.timer = null; rpc("aps_annot_save", { p_token: state.token, p_assignment: aid, p_data: data }).catch(() => {}); }, 700);
+}
+document.addEventListener("visibilitychange", () => {   // leaving the page: send any unsaved marks right away
+  if (document.visibilityState === "hidden" && ANN.timer) { clearTimeout(ANN.timer); ANN.timer = null;
+    rpc("aps_annot_save", { p_token: state.token, p_assignment: ANN.aid, p_data: ANN.data }).catch(() => {}); } });
+const annOut = pid => (ANN.data.el && ANN.data.el[pid]) || [];
+function annToggleOut(pid, cid, forceOff) {
+  const cur = new Set(annOut(pid)), p = findPart(pid);
+  if (cur.has(cid) || forceOff) cur.delete(cid);
+  else {
+    cur.add(cid);   // crossing out a choice you picked un-picks it
+    const v = valOf(p);
+    if (p.kind === "mc" && v === cid) state.pending[pid] = "";
+    if (p.kind === "multi" && Array.isArray(v) && v.includes(cid)) state.pending[pid] = v.filter(x => x !== cid);
+  }
+  ANN.data.el = ANN.data.el || {}; ANN.data.el[pid] = [...cur]; annSave();
+  if (!forceOff) rerenderPart(pid);
+}
+function annClearAll() {
+  if (!confirm("Remove all your highlights, notes, and crossed-out choices on this assignment?")) return;
+  ANN.data = { hl: {}, el: {} }; annSave(); annHide();
+  const y = window.scrollY; renderAssignment(); window.scrollTo(0, y);
+}
+// --- drawing highlights from saved character offsets ---
+const annRoot = key => app.querySelector(`[data-ann="${CSS.escape(key)}"]`);
+function annApply(root) {
+  root.querySelectorAll("mark.hl").forEach(m => m.replaceWith(...m.childNodes));
+  root.normalize(); root.dataset.annok = "1";
+  const key = root.dataset.ann, list = (ANN.data.hl[key] || []).map((h, i) => ({ h, i })).sort((a, b) => a.h.s - b.h.s);
+  for (const { h, i } of list) {
+    const nodes = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) nodes.push(n);
+    let pos = 0;
+    for (const n of nodes) {
+      const len = n.data.length, a = Math.max(h.s, pos), b = Math.min(h.e, pos + len);
+      const bad = /^(TABLE|TBODY|THEAD|TR|COLGROUP)$/.test(n.parentNode.nodeName);
+      if (a < b && !bad && n.data.slice(a - pos, b - pos).trim()) {
+        let t = n;
+        if (b - pos < len) t.splitText(b - pos);
+        if (a - pos > 0) t = t.splitText(a - pos);
+        const m = document.createElement("mark");
+        m.className = "hl hl-" + (h.c || "y") + (h.n ? " hn" : ""); m.dataset.k = key; m.dataset.i = i;
+        if (h.n) m.title = h.n;
+        t.parentNode.insertBefore(m, t); m.appendChild(t);
+      }
+      pos += len;
+    }
+  }
+}
+// --- selection → little toolbar ---
+const annBar = document.createElement("div"); annBar.id = "annbar";
+annBar.innerHTML = Object.entries(HLC).map(([c, col]) => `<button class="sw" data-c="${c}" style="background:${col}" title="Highlight" aria-label="Highlight"></button>`).join("")
+  + `<button class="nt" data-note>📝 Note</button>`;
+document.body.appendChild(annBar);
+annBar.addEventListener("mousedown", e => e.preventDefault());       // keep the text selected
+annBar.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  annAdd(b.dataset.c || "y", b.hasAttribute("data-note")); });
+function annHide() { annBar.classList.remove("open"); annPop.classList.remove("open"); ANN.sel = null; }
+function annCheckSel() {
+  const sel = window.getSelection();
+  if (!ANN.aid || !state.assignment || !sel.rangeCount || sel.isCollapsed) { annBar.classList.remove("open"); return; }
+  const r = sel.getRangeAt(0), el = n => n && (n.nodeType === 1 ? n : n.parentElement);
+  const root = el(r.startContainer) && el(r.startContainer).closest("[data-ann]");
+  if (!root || !app.contains(root) || root !== (el(r.endContainer) && el(r.endContainer).closest("[data-ann]"))) { annBar.classList.remove("open"); return; }
+  const off = (node, o) => { const x = document.createRange(); x.selectNodeContents(root); x.setEnd(node, o); return x.toString().length; };
+  const txt = r.toString();
+  const s = off(r.startContainer, r.startOffset) + (txt.length - txt.trimStart().length);
+  let e = off(r.endContainer, r.endOffset) - (txt.length - txt.trimEnd().length);
+  const all = (() => { const x = document.createRange(); x.selectNodeContents(root); return x.toString(); })(), wd = /[\w'’.%-]/;
+  let s2 = s; while (s2 > 0 && wd.test(all[s2 - 1]) && wd.test(all[s2])) s2--;          // snap to whole words
+  while (e < all.length && wd.test(all[e]) && e > 0 && wd.test(all[e - 1])) e++;
+  while (e > s2 && /[.,;:]/.test(all[e - 1])) e--;
+  if (e <= s2) { annBar.classList.remove("open"); return; }
+  ANN.sel = { key: root.dataset.ann, s: s2, e };
+  const rc = r.getBoundingClientRect();
+  annBar.classList.add("open");
+  const bw = annBar.offsetWidth;
+  annBar.style.left = Math.max(8, Math.min(window.scrollX + rc.left + rc.width / 2 - bw / 2, window.scrollX + document.documentElement.clientWidth - bw - 8)) + "px";
+  annBar.style.top = (window.scrollY + rc.bottom + 10) + "px";
+}
+let annT = null;
+document.addEventListener("selectionchange", () => { clearTimeout(annT); annT = setTimeout(annCheckSel, 250); });
+document.addEventListener("mouseup", () => setTimeout(annCheckSel, 0));
+function annAdd(c, withNote) {
+  if (!ANN.sel) return;
+  const { key, s, e } = ANN.sel;
+  let ns = s, ne = e, note = "";
+  const keep = [];
+  for (const h of ANN.data.hl[key] || []) {   // a new highlight swallows any it overlaps (keeping their note)
+    if (h.e > ns && h.s < ne) { ns = Math.min(ns, h.s); ne = Math.max(ne, h.e); if (h.n && !note) note = h.n; }
+    else keep.push(h);
+  }
+  keep.push({ s: ns, e: ne, c, n: note });
+  ANN.data.hl[key] = keep; annSave();
+  window.getSelection().removeAllRanges(); annBar.classList.remove("open");
+  const root = annRoot(key); if (root) annApply(root);
+  if (withNote) annOpen(key, keep.length - 1);
+}
+// --- click a highlight: color, note, remove ---
+const annPop = document.createElement("div"); annPop.id = "annpop"; document.body.appendChild(annPop);
+function annOpen(key, i) {
+  const h = (ANN.data.hl[key] || [])[i]; if (!h) return;
+  annPop.innerHTML = `<div class="ah"><b>Highlight & note</b><button data-x aria-label="Close">×</button></div>
+    <div class="sws">${Object.entries(HLC).map(([c, col]) => `<button class="sw ${h.c === c ? "on" : ""}" data-c="${c}" style="background:${col}" aria-label="Color"></button>`).join("")}</div>
+    <textarea placeholder="Type a note to yourself…">${esc(h.n || "")}</textarea>
+    <div class="aa"><button class="del" data-del>🗑 Remove</button><button class="ok" data-x>Done</button></div>`;
+  const m = app.querySelector(`mark.hl[data-k="${CSS.escape(key)}"][data-i="${i}"]`);
+  annPop.classList.add("open");
+  if (m) { const rc = m.getBoundingClientRect(), pw = annPop.offsetWidth;
+    annPop.style.left = Math.max(8, Math.min(window.scrollX + rc.left, window.scrollX + document.documentElement.clientWidth - pw - 8)) + "px";
+    annPop.style.top = (window.scrollY + rc.bottom + 8) + "px"; }
+  const redraw = () => { const root = annRoot(key); if (root) annApply(root); };
+  const ta = annPop.querySelector("textarea");
+  ta.oninput = () => { h.n = ta.value.slice(0, 1000); annSave(); redraw(); };
+  annPop.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { h.c = b.dataset.c; annSave(); redraw(); annOpen(key, i); });
+  annPop.querySelector("[data-del]").onclick = () => { ANN.data.hl[key].splice(i, 1); annSave(); redraw(); annPop.classList.remove("open"); };
+  annPop.querySelectorAll("[data-x]").forEach(b => b.onclick = () => annPop.classList.remove("open"));
+  if (!m || !h.n) ta.focus({ preventScroll: true });
+}
+app.addEventListener("click", e => {
+  const m = e.target.closest("mark.hl");
+  if (m && window.getSelection().isCollapsed) { e.preventDefault(); annOpen(m.dataset.k, +m.dataset.i); }
+});
+document.addEventListener("mousedown", e => { if (annPop.classList.contains("open") && !annPop.contains(e.target) && !e.target.closest("mark.hl")) annPop.classList.remove("open"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") annHide(); });
 
 // ---------------- DESMOS POP-UP ----------------
 // A floating window students can drag and resize. Closing only hides it, so their graph stays.
@@ -873,6 +1052,7 @@ zoom.onclick = () => zoom.classList.remove("open");
 document.addEventListener("keydown", e => { if (e.key === "Escape") zoom.classList.remove("open"); });
 
 function wire() {
+  app.querySelectorAll("[data-ann]:not([data-annok])").forEach(annApply);
   app.querySelectorAll("[data-calc]").forEach(b => b.onclick = openCalc);
   // Log Study Hub opens so the teacher can see them in Question insights
   app.querySelectorAll("[data-hub]").forEach(a => a.onclick = () => {
@@ -907,8 +1087,10 @@ function wire() {
       s.ondragleave = () => s.classList.remove("over");
       s.ondrop = e => { e.preventDefault(); const id = e.dataTransfer.getData("text/plain"); if (id) placeCard(pid, s.dataset.id, id); };
     });
+    el.querySelectorAll("[data-elim]").forEach(b => b.onclick = () => annToggleOut(pid, b.dataset.elim));
     el.querySelectorAll("[data-f=choice]").forEach(b => b.onclick = () => {
       const p = findPart(pid);
+      if (annOut(pid).includes(b.dataset.id)) annToggleOut(pid, b.dataset.id, true);
       if (p.kind === "mc") state.pending[pid] = b.dataset.id;
       else {
         const cur = new Set(collect(p, el));
