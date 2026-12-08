@@ -235,7 +235,7 @@ function render() {
   if (S.sec !== "all" && !S.data.sections.some(x => x.id === S.sec)) S.sec = "all";
   const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"],["corr","Test corrections"]];
   nav.innerHTML = tabs.map(([k,l]) => `<button class="${S.tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
-  hright.innerHTML = `<button class="hbtn" id="preview">👁 Preview as student</button>`
+  hright.innerHTML = `<button class="hbtn" id="present" title="Go over questions in class: pen, laser, reveal answers">🎬 Present</button><button class="hbtn" id="preview">👁 Preview as student</button>`
     + `<button class="hbtn ghost" id="acctmenu" aria-haspopup="true">👤 ${esc(S.data.me ? S.data.me.name : "Account")} ▾</button>`
     + `<div class="hmenu" id="hmenu">`
     + `<button id="resettest">↺ Reset test student<small>Erase its homework and corrections progress</small></button>`
@@ -246,6 +246,10 @@ function render() {
   menu.onclick = () => menu.classList.remove("open");
   nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; if (S.tab === "corr") S.corr = null; render(); });
   document.getElementById("preview").onclick = preview;
+  document.getElementById("present").onclick = () => {   // window.open (not a plain link) so the new tab gets this tab's login
+    const cur = (S.tab === "grades" && S.gasg && S.gasg !== "all") ? S.gasg : (currentAssignment() || {}).id;
+    window.open("present.html" + (cur ? "?a=" + encodeURIComponent(cur) : ""), "_blank");
+  };
   document.getElementById("resettest").onclick = resetTest;
   document.getElementById("acct").onclick = account;
   document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.sec = "all"; ss.del("aps_tsec"); showLogin(); };

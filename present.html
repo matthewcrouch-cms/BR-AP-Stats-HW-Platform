@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Present · AP Stats Homework</title>
+<style>
+  :root{
+    --blue:#4B9CD3; --blue-dk:#1F6FA8; --blue-lt:#EAF4FB; --orange:#F56600; --orange-lt:#FFF1E6;
+    --ink:#1B2733; --muted:#5B6B7A; --line:#DCE6EE; --bg:#F5F8FB; --good:#2E7D32; --good-lt:#E8F5E9;
+    --fs:20px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  button,input,select{font:inherit}
+  button{cursor:pointer}
+  /* top bar */
+  header{position:sticky;top:0;z-index:30;background:var(--blue);color:#fff;border-bottom:4px solid var(--orange);padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  header .brand{font-weight:800;font-size:1.05rem;white-space:nowrap}
+  header select{max-width:340px;border:none;border-radius:8px;padding:6px 8px;font-weight:600;color:var(--ink)}
+  header .sp{flex:1}
+  .hb{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}
+  .hb:hover{background:rgba(255,255,255,.28)}
+  .hb.on{background:#fff;color:var(--blue-dk)}
+  .days{display:flex;gap:4px;flex-wrap:wrap}
+  .days button{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:99px;padding:4px 10px;font-weight:700;font-size:.85rem}
+  /* content */
+  main{max-width:1100px;margin:0 auto;padding:18px 20px 140px 92px;font-size:var(--fs)}
+  h1{font-size:1.35em;margin:.2em 0 .6em}
+  .dayhead{font-weight:800;color:var(--blue-dk);background:var(--blue-lt);border-left:5px solid var(--blue);border-radius:10px;padding:.35em .8em;margin:1.2em 0 .6em;font-size:.95em;scroll-margin-top:80px}
+  .dayhead span{font-weight:600;color:var(--muted);margin-left:.5em;font-size:.85em}
+  .prob{position:relative;background:#fff;border:1px solid var(--line);border-radius:16px;padding:1em 1.2em 1em;margin:0 0 1em;scroll-margin-top:80px}
+  .prob-h{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;margin-bottom:.3em}
+  .prob-h h2{font-size:1.1em;margin:0}
+  .chip{display:inline-block;font-size:.65em;font-weight:700;padding:2px 9px;border-radius:99px;background:#EEF4EA;color:#3B6B2A}
+  .stem{margin:.2em 0 .5em}
+  .part{border-top:1px dashed var(--line);padding:.7em 0 .3em;margin-top:.5em}
+  .part-h{display:flex;gap:.6em;align-items:flex-start}
+  .plabel{flex:none;min-width:1.7em;height:1.7em;border-radius:8px;background:var(--blue);color:#fff;font-weight:800;display:grid;place-items:center;font-size:.85em}
+  .prompt{flex:1}
+  .area{margin:.5em 0 0 2.3em}
+  .choices{display:grid;gap:.35em;max-width:900px}
+  .choice{display:flex;gap:.6em;align-items:flex-start;border:1.5px solid #C9D7E2;border-radius:10px;padding:.35em .7em;background:#fff}
+  .choice .lt{flex:none;font-weight:800;color:var(--muted);min-width:1.2em}
+  .choice.right{border-color:var(--good);background:var(--good-lt)}
+  .choice.right .lt{color:var(--good)}
+  .blank{display:inline-block;min-width:7em;border-bottom:2px solid #9FB3C4;height:1.3em;vertical-align:bottom}
+  table.grid{border-collapse:collapse;background:#fff;margin:.3em 0}
+  table.grid th,table.grid td{border:1px solid #B9C9D6;padding:.3em .7em;text-align:center}
+  table.grid th{background:var(--blue-lt);font-size:.9em}
+  table.grid td.cellblank{min-width:5em}
+  table.grid td.cellans{background:var(--good-lt);color:var(--good);font-weight:800}
+  img.fig{display:block;max-width:100%;height:auto;margin:.5em 0;border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px}
+  .mrow{display:flex;gap:.6em;align-items:center;margin:.25em 0}
+  .mitem{border:1.5px solid #C9D7E2;border-radius:8px;padding:.25em .6em;background:#fff}
+  .mtarget{border:1.5px dashed #C9D7E2;border-radius:8px;padding:.25em .6em;min-width:8em;color:var(--muted)}
+  .mtarget.right{border:1.5px solid var(--good);background:var(--good-lt);color:var(--good);font-weight:700}
+  .bank{display:flex;gap:.4em;flex-wrap:wrap;margin-top:.4em;font-size:.85em}
+  .bank span{background:var(--blue-lt);border-radius:8px;padding:.15em .6em}
+  .reveal{margin:.5em 0 0 2.3em;background:#fff;border:1.5px solid var(--good);color:var(--good);border-radius:99px;padding:.2em .9em;font-weight:700;font-size:.75em}
+  .reveal.on{background:var(--good);color:#fff}
+  .ans{display:none;margin:.5em 0 .2em 2.3em;background:var(--good-lt);border-left:5px solid var(--good);border-radius:10px;padding:.5em .8em}
+  .ans.open{display:block}
+  .ans b.k{color:var(--good)}
+  .ans .x{margin-top:.3em;font-size:.9em;color:#2F3E4C}
+  .work{position:relative;height:320px;margin:.7em 0 .2em;border:1.5px solid var(--line);border-radius:12px;
+    background-color:#fff;background-image:linear-gradient(#EEF3F7 1px,transparent 1px),linear-gradient(90deg,#EEF3F7 1px,transparent 1px);background-size:28px 28px}
+  .work .wx{position:absolute;top:6px;right:8px;background:#fff;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:.7em;padding:2px 8px;z-index:6}
+  .addwork{display:block;margin:.6em 0 0;background:none;border:1.5px dashed #B9C9D6;color:var(--muted);border-radius:10px;padding:.3em .9em;font-weight:700;font-size:.72em}
+  .addwork:hover{border-color:var(--blue);color:var(--blue-dk)}
+  /* ink layers */
+  canvas.ink{position:absolute;left:0;top:0;z-index:5;pointer-events:none;touch-action:auto}
+  .reveal,.addwork{position:relative;z-index:6}   /* stay clickable while a pen is out */
+  body.drawing canvas.ink{pointer-events:auto;touch-action:none;cursor:crosshair}
+  body.erasing canvas.ink{cursor:cell}
+  #laser{position:fixed;inset:0;z-index:40;pointer-events:none;touch-action:none}
+  body.lasering #laser{pointer-events:auto;cursor:none}
+  /* toolbar */
+  #tools{position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:45;background:#1B2733;border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  #tools button{width:52px;height:46px;border:none;border-radius:10px;background:transparent;color:#fff;font-size:1.25rem;display:grid;place-items:center;position:relative}
+  #tools button small{font-size:.55rem;font-weight:700;opacity:.8;position:absolute;bottom:2px;left:0;right:0}
+  #tools button:hover{background:rgba(255,255,255,.12)}
+  #tools button.on{background:var(--orange)}
+  #tools hr{border:none;border-top:1px solid rgba(255,255,255,.18);margin:2px 4px}
+  #tools .sw{width:52px;height:30px}
+  #tools .sw i{display:block;width:20px;height:20px;border-radius:50%;border:2px solid #fff}
+  #tools .sw.on{background:rgba(255,255,255,.2)}
+  /* desmos */
+  #calc{position:fixed;right:0;top:0;bottom:0;width:min(460px,45vw);z-index:35;background:#fff;border-left:2px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.12);display:none;flex-direction:column}
+  #calc.open{display:flex}
+  #calc .bar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--blue-lt);font-weight:700}
+  #calc iframe{flex:1;border:0;width:100%}
+  body.calcopen main{margin-right:min(460px,45vw)}
+  .center{padding:60px 20px;text-align:center;color:var(--muted)}
+  .login{max-width:380px;margin:80px auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;font-size:16px}
+  .login input{width:100%;padding:10px;border:1.5px solid var(--line);border-radius:10px;margin:10px 0}
+  .login button{width:100%;padding:10px;border:none;border-radius:10px;background:var(--blue-dk);color:#fff;font-weight:700}
+  .err{color:#C62828;font-weight:600}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1B2733;color:#fff;border-radius:10px;padding:8px 14px;z-index:60;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  @media (max-width:700px){ main{padding-left:76px;padding-right:12px} #tools button{width:46px} }
+</style>
+</head>
+<body>
+<header id="hdr" style="display:none">
+  <span class="brand">🎬 Present</span>
+  <select id="pick" aria-label="Assignment"></select>
+  <div class="days" id="days"></div>
+  <span class="sp"></span>
+  <button class="hb" id="revall" title="Show or hide every answer">👁 Reveal all</button>
+  <button class="hb" id="smaller" title="Smaller text">A−</button>
+  <button class="hb" id="bigger" title="Bigger text">A+</button>
+  <button class="hb" id="desmos">📈 Desmos</button>
+  <button class="hb" id="full" title="Full screen (F)">⛶</button>
+</header>
+<main id="app"><div class="center">Loading…</div></main>
+
+<div id="tools" style="display:none" aria-label="Drawing tools">
+  <button data-tool="cursor" class="on" title="Point & click / scroll (V or Esc)">🖱️<small>Select</small></button>
+  <button data-tool="pen" title="Pen (P)">✏️<small>Pen</small></button>
+  <button data-tool="hl" title="Highlighter (H)">🖍️<small>Marker</small></button>
+  <button data-tool="eraser" title="Eraser: drag over marks (E)">🧽<small>Eraser</small></button>
+  <button data-tool="laser" title="Laser pointer (L)">🔴<small>Laser</small></button>
+  <hr>
+  <div id="swatches"></div>
+  <hr>
+  <button id="undo" title="Undo (Ctrl+Z)">↶<small>Undo</small></button>
+  <button id="clear" title="Clear all marks">🗑️<small>Clear</small></button>
+</div>
+<canvas id="laser"></canvas>
+<aside id="calc"><div class="bar"><span>📈 Desmos (AP version)</span><button class="hb" id="calcx" style="color:var(--ink);border-color:var(--line)">Close</button></div></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
+const SUPABASE_KEY = "sb_publishable_VElC8kqy_TL2yWPz7O33iQ_vQQaifXQ";
+const DESMOS_URL = "https://www.desmos.com/testing/cb-sat-ap/graphing";
+const ss = { get(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { sessionStorage.setItem(k,v); } catch(e){} } };
+const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+async function rpc(fn, args) {
+  let r; try { r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) }); }
+  catch (e) { throw new Error("Can't reach the homework server. Check your internet connection."); }
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((d && (d.message || d.error)) || "Something went wrong (" + r.status + ").");
+  return d;
+}
+const app = document.getElementById("app");
+const P = { pw: ss.get("aps_tpw"), list: [], a: null, tool: "cursor", color: "#1F6FA8", ink: {}, undo: [], fs: +(ls.get("aps_present_fs") || 20) };
+const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1600); };
+document.documentElement.style.setProperty("--fs", P.fs + "px");
+
+// ---------------- login + assignment picker ----------------
+function showLogin(msg) {
+  app.innerHTML = `<form class="login" id="lf"><h2 style="margin-top:0">🎬 Present mode</h2>
+    <p style="color:var(--muted);margin:0">Teacher password (the same one you use for the teacher dashboard).</p>
+    <input type="password" id="pw" autocomplete="current-password" autofocus>${msg ? `<div class="err">${esc(msg)}</div>` : ""}<button>Open</button></form>`;
+  document.getElementById("lf").onsubmit = async e => { e.preventDefault(); P.pw = document.getElementById("pw").value; start(); };
+}
+async function start() {
+  if (!P.pw) return showLogin();
+  let d; try { d = await rpc("aps_teacher_present", { p_password: P.pw, p_assignment: null }); }
+  catch (e) { P.pw = null; return showLogin(/password|teacher/i.test(e.message) ? "That password didn't work." : e.message); }
+  ss.set("aps_tpw", P.pw);
+  P.list = d.assignments.filter(a => a.opens);
+  const want = new URLSearchParams(location.search).get("a");
+  const now = new Date(), opened = P.list.filter(a => new Date(a.opens) <= now);
+  const cur = P.list.find(a => a.id === want) || opened.filter(a => new Date(a.due) >= now).sort((x, y) => new Date(x.due) - new Date(y.due))[0] || opened[opened.length - 1] || P.list[0];
+  const sel = document.getElementById("pick");
+  const units = [...new Set(P.list.map(a => a.unit))];
+  sel.innerHTML = units.map(u => `<optgroup label="Unit ${esc(u)}">${P.list.filter(a => a.unit === u).map(a => `<option value="${esc(a.id)}">${esc(a.title.replace(/^HW:\s*/, ""))}</option>`).join("")}</optgroup>`).join("");
+  sel.onchange = () => load(sel.value);
+  document.getElementById("hdr").style.display = ""; document.getElementById("tools").style.display = "";
+  if (cur) { sel.value = cur.id; load(cur.id); } else app.innerHTML = `<div class="center">No assignments are scheduled yet.</div>`;
+}
+
+// ---------------- render an assignment ----------------
+async function load(id) {
+  app.innerHTML = `<div class="center">Loading…</div>`;
+  try { P.a = await rpc("aps_teacher_present", { p_password: P.pw, p_assignment: id }); }
+  catch (e) { app.innerHTML = `<div class="center err">${esc(e.message)}</div>`; return; }
+  history.replaceState(null, "", "?a=" + encodeURIComponent(id));
+  P.ink = {}; P.undo = []; P.allOpen = false; document.getElementById("revall").classList.remove("on");
+  const a = P.a, days = a.days || [];
+  document.getElementById("days").innerHTML = days.length > 1 ? days.map(d => `<button data-go="${d.n}">Day ${d.n}</button>`).join("") : "";
+  document.querySelectorAll("#days [data-go]").forEach(b => b.onclick = () => document.getElementById("day-" + b.dataset.go).scrollIntoView({ behavior: "smooth" }));
+  app.innerHTML = `<h1>${esc(a.title)}</h1>` + a.problems.map((pr, i) => {
+    const d = days.length > 1 && days.find(x => x.from === i + 1);
+    return (d ? `<div class="dayhead" id="day-${d.n}">Day ${d.n}<span>Questions ${d.from}–${d.to}</span></div>` : "") + problemHTML(pr);
+  }).join("");
+  app.querySelectorAll(".prob").forEach(setupInk);
+  wire();
+  window.scrollTo(0, 0);
+}
+function problemHTML(pr) {
+  return `<section class="prob" data-prob="${esc(pr.id)}">
+    <div class="prob-h"><h2>${esc(pr.title)}</h2>${pr.ced ? `<span class="chip">CED ${esc(pr.ced)}</span>` : ""}</div>
+    ${pr.stem ? `<div class="stem">${pr.stem}</div>` : ""}
+    ${pr.parts.map(partHTML).join("")}
+    <div class="works"></div>
+    <button class="addwork" data-addwork>＋ Room to work</button>
+  </section>`;
+}
+const letters = "ABCDEFGHIJ";
+function partHTML(p) {
+  const sp = p.spec || {}, ans = p.answer || {};
+  let area = "";
+  if (p.kind === "mc" || p.kind === "multi") {
+    const right = new Set(p.kind === "mc" ? [ans.id] : (ans.ids || []));
+    area = `<div class="choices">${(sp.choices || []).map((c, i) => `<div class="choice" data-right="${right.has(c.id) ? 1 : 0}"><span class="lt">${letters[i] || ""}</span><span>${c.html}</span></div>`).join("")}</div>`;
+  } else if (p.kind === "table") {
+    const vals = ans.cells || ans.values || ans;
+    area = `<table class="grid"><tr>${(sp.columns || []).map(c => `<th>${c}</th>`).join("")}</tr>${(sp.rows || []).map(r => `<tr>${r.map(c => typeof c === "object"
+      ? `<td class="cellblank" data-cell="${esc(c.id)}" data-val="${esc(cellVal(vals, c.id))}"></td>` : `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+  } else if (p.kind === "match") {
+    const map = ans.map || {}, tBy = Object.fromEntries((sp.targets || []).map(t => [t.id, t]));
+    area = (sp.items || []).map(it => `<div class="mrow"><div class="mitem">${it.html}</div>→<div class="mtarget" data-right-html="${esc(tBy[map[it.id]] ? tBy[map[it.id]].html : "")}">&nbsp;</div></div>`).join("")
+      + `<div class="bank">${(sp.targets || []).map(t => `<span>${t.html}</span>`).join("")}</div>`;
+  } else if (p.kind === "numeric") {
+    area = `<span class="blank"></span>${sp.suffix ? ` ${esc(sp.suffix)}` : ""}`;
+  } else if (p.kind === "expr") {
+    area = `${sp.prefix ? `<span>${sp.prefix}</span> ` : ""}<span class="blank" style="min-width:12em"></span>`;
+  }
+  return `<div class="part" data-part="${esc(p.id)}">
+    <div class="part-h"><div class="plabel">${esc(p.label) || "★"}</div><div class="prompt">${p.prompt}</div></div>
+    ${area ? `<div class="area">${area}</div>` : ""}
+    <button class="reveal" data-reveal>👁 Reveal answer</button>
+    <div class="ans"><b class="k">Answer:</b> ${p.answer_display || "—"}${p.explanation ? `<div class="x">${p.explanation}</div>` : ""}</div>
+  </div>`;
+}
+function cellVal(vals, id) {
+  if (!vals || typeof vals !== "object") return "";
+  const v = vals[id]; if (v == null) return "";
+  if (typeof v !== "object") return v;
+  if (v.display != null) return v.display;
+  const x = v.v ?? v.value; return Array.isArray(x) ? x[0] : (x ?? "");
+}
+function setReveal(part, on) {
+  part.querySelector(".ans").classList.toggle("open", on);
+  const b = part.querySelector("[data-reveal]"); b.classList.toggle("on", on); b.textContent = on ? "🙈 Hide answer" : "👁 Reveal answer";
+  part.querySelectorAll(".choice[data-right='1']").forEach(c => c.classList.toggle("right", on));
+  part.querySelectorAll("td[data-cell]").forEach(td => { td.textContent = on ? td.dataset.val : ""; td.classList.toggle("cellans", on && !!td.dataset.val); });
+  part.querySelectorAll(".mtarget").forEach(m => { m.innerHTML = on ? m.dataset.rightHtml : "&nbsp;"; m.classList.toggle("right", on); });
+}
+function wire() {
+  app.querySelectorAll("[data-reveal]").forEach(b => b.onclick = () => { const part = b.closest(".part"); setReveal(part, !part.querySelector(".ans").classList.contains("open")); });
+  app.querySelectorAll("[data-addwork]").forEach(b => b.onclick = () => {
+    const w = document.createElement("div"); w.className = "work";
+    w.innerHTML = `<button class="wx" title="Remove this space">✕ remove</button>`;
+    w.querySelector(".wx").onclick = () => w.remove();
+    b.closest(".prob").querySelector(".works").appendChild(w);
+  });
+}
+document.getElementById("revall").onclick = e => {
+  P.allOpen = !P.allOpen; e.currentTarget.classList.toggle("on", P.allOpen);
+  e.currentTarget.textContent = P.allOpen ? "🙈 Hide all" : "👁 Reveal all";
+  app.querySelectorAll(".part").forEach(p => setReveal(p, P.allOpen));
+};
+const setFs = d => { P.fs = Math.max(14, Math.min(34, P.fs + d)); ls.set("aps_present_fs", P.fs); document.documentElement.style.setProperty("--fs", P.fs + "px");
+  if (Object.values(P.ink).some(s => s.strokes.length)) toast("Text size changed: marks may no longer line up"); };
+document.getElementById("smaller").onclick = () => setFs(-2);
+document.getElementById("bigger").onclick = () => setFs(2);
+document.getElementById("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+const calc = document.getElementById("calc");
+document.getElementById("desmos").onclick = () => {
+  if (!calc.querySelector("iframe")) { const f = document.createElement("iframe"); f.src = DESMOS_URL; f.title = "Desmos"; calc.appendChild(f); }
+  const open = !calc.classList.contains("open"); calc.classList.toggle("open", open); document.body.classList.toggle("calcopen", open);
+  document.getElementById("desmos").classList.toggle("on", open);
+};
+document.getElementById("calcx").onclick = () => { calc.classList.remove("open"); document.body.classList.remove("calcopen"); document.getElementById("desmos").classList.remove("on"); };
+
+// ---------------- ink: one canvas per problem, so marks scroll with the question ----------------
+const DPR = () => window.devicePixelRatio || 1;
+const PENS = ["#1B2733", "#1F6FA8", "#D32F2F", "#2E7D32", "#F56600"];
+const HLS = ["#FFE600", "#7FD3FF", "#FF8AC5", "#9BE68A"];
+function setupInk(sec) {
+  const id = sec.dataset.prob, cv = document.createElement("canvas"); cv.className = "ink"; sec.appendChild(cv);
+  const S = P.ink[id] = { sec, cv, strokes: [], cur: null };
+  new ResizeObserver(() => sizeInk(S)).observe(sec);
+  cv.addEventListener("pointerdown", e => inkDown(S, e));
+  cv.addEventListener("pointermove", e => inkMove(S, e));
+  cv.addEventListener("pointerup", e => inkUp(S, e));
+  cv.addEventListener("pointercancel", e => inkUp(S, e));
+}
+function sizeInk(S) {
+  const w = S.sec.offsetWidth, h = S.sec.offsetHeight, r = DPR();
+  S.cv.style.width = w + "px"; S.cv.style.height = h + "px";
+  S.cv.width = Math.round(w * r); S.cv.height = Math.round(h * r);
+  drawInk(S);
+}
+function drawStroke(ctx, st) {
+  if (!st.pts.length) return;
+  ctx.save();
+  ctx.globalAlpha = st.hl ? 0.38 : 1; ctx.strokeStyle = st.color; ctx.lineWidth = st.w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  if (st.hl) ctx.globalCompositeOperation = "multiply";
+  ctx.beginPath(); ctx.moveTo(st.pts[0][0], st.pts[0][1]);
+  if (st.pts.length === 1) ctx.lineTo(st.pts[0][0] + 0.1, st.pts[0][1]);
+  for (let i = 1; i < st.pts.length - 1; i++) { const [x0, y0] = st.pts[i], [x1, y1] = st.pts[i + 1]; ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); }
+  if (st.pts.length > 1) { const l = st.pts[st.pts.length - 1]; ctx.lineTo(l[0], l[1]); }
+  ctx.stroke(); ctx.restore();
+}
+function drawInk(S) {
+  const ctx = S.cv.getContext("2d"), r = DPR();
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, S.cv.width, S.cv.height);
+  S.strokes.forEach(st => drawStroke(ctx, st)); if (S.cur) drawStroke(ctx, S.cur);
+}
+const at = (S, e) => { const b = S.cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+function inkDown(S, e) {
+  if (P.tool !== "pen" && P.tool !== "hl" && P.tool !== "eraser") return;
+  e.preventDefault(); S.cv.setPointerCapture(e.pointerId); S.down = true;
+  if (P.tool === "eraser") return eraseAt(S, at(S, e));
+  const hl = P.tool === "hl";
+  S.cur = { hl, color: hl ? P.hlColor : P.color, w: hl ? 22 : (e.pointerType === "pen" ? 3.5 : 4), pts: [at(S, e)] };
+  drawInk(S);
+}
+function inkMove(S, e) {
+  if (!S.down) return;
+  if (P.tool === "eraser") return eraseAt(S, at(S, e));
+  if (!S.cur) return;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  evs.forEach(ev => S.cur.pts.push(at(S, ev)));
+  drawInk(S);
+}
+function inkUp(S) {
+  S.down = false;
+  if (S.cur && S.cur.pts.length) { S.strokes.push(S.cur); P.undo.push({ type: "add", S, st: S.cur }); }
+  S.cur = null; drawInk(S);
+}
+function eraseAt(S, [x, y]) {
+  const hit = S.strokes.filter(st => st.pts.some(([px, py]) => Math.hypot(px - x, py - y) < st.w / 2 + 10));
+  if (!hit.length) return;
+  hit.forEach(st => { S.strokes.splice(S.strokes.indexOf(st), 1); P.undo.push({ type: "del", S, st }); });
+  drawInk(S);
+}
+function undo() {
+  const u = P.undo.pop(); if (!u) return toast("Nothing to undo");
+  if (u.type === "add") { const i = u.S.strokes.indexOf(u.st); if (i >= 0) u.S.strokes.splice(i, 1); drawInk(u.S); }
+  else if (u.type === "del") { u.S.strokes.push(u.st); drawInk(u.S); }
+  else if (u.type === "clear") { u.saved.forEach(([S, arr]) => { S.strokes = arr; drawInk(S); }); }
+}
+function clearAll() {
+  const saved = Object.values(P.ink).filter(S => S.strokes.length).map(S => [S, S.strokes]);
+  if (!saved.length) return toast("No marks to clear");
+  saved.forEach(([S]) => { S.strokes = []; drawInk(S); });
+  P.undo.push({ type: "clear", saved }); toast("Cleared · Undo brings them back");
+}
+
+// ---------------- laser pointer: a glowing dot with a short fading trail ----------------
+const lz = document.getElementById("laser"), lctx = lz.getContext("2d"); let trail = [], lzRun = false;
+function sizeLaser() { lz.width = innerWidth * DPR(); lz.height = innerHeight * DPR(); }
+addEventListener("resize", sizeLaser); sizeLaser();
+lz.addEventListener("pointermove", e => { trail.push({ x: e.clientX, y: e.clientY, t: performance.now() }); if (!lzRun) { lzRun = true; requestAnimationFrame(lzFrame); } });
+lz.addEventListener("pointerdown", e => { lz.setPointerCapture(e.pointerId); trail.push({ x: e.clientX, y: e.clientY, t: performance.now() }); if (!lzRun) { lzRun = true; requestAnimationFrame(lzFrame); } });
+lz.addEventListener("wheel", e => window.scrollBy(0, e.deltaY), { passive: true });
+function lzFrame() {
+  const now = performance.now(), r = DPR(); trail = trail.filter(p => now - p.t < 650);
+  lctx.setTransform(r, 0, 0, r, 0, 0); lctx.clearRect(0, 0, innerWidth, innerHeight);
+  for (let i = 1; i < trail.length; i++) {
+    const a = 1 - (now - trail[i].t) / 650;
+    lctx.strokeStyle = `rgba(255,40,40,${a * 0.55})`; lctx.lineWidth = 7 * a + 1; lctx.lineCap = "round";
+    lctx.beginPath(); lctx.moveTo(trail[i - 1].x, trail[i - 1].y); lctx.lineTo(trail[i].x, trail[i].y); lctx.stroke();
+  }
+  const last = trail[trail.length - 1];
+  if (last) { lctx.shadowColor = "rgba(255,0,0,.9)"; lctx.shadowBlur = 18; lctx.fillStyle = "#FF2A2A";
+    lctx.beginPath(); lctx.arc(last.x, last.y, 9, 0, Math.PI * 2); lctx.fill(); lctx.shadowBlur = 0; }
+  if (trail.length) requestAnimationFrame(lzFrame); else { lzRun = false; lctx.clearRect(0, 0, innerWidth, innerHeight); }
+}
+
+// ---------------- toolbar ----------------
+P.hlColor = HLS[0];
+function setTool(t) {
+  P.tool = t;
+  document.querySelectorAll("#tools [data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+  document.body.classList.toggle("drawing", t === "pen" || t === "hl" || t === "eraser");
+  document.body.classList.toggle("erasing", t === "eraser");
+  document.body.classList.toggle("lasering", t === "laser");
+  const sw = document.getElementById("swatches");
+  const cols = t === "hl" ? HLS : t === "pen" ? PENS : [];
+  sw.innerHTML = cols.map(c => `<button class="sw ${(t === "hl" ? P.hlColor : P.color) === c ? "on" : ""}" data-c="${c}" title="Color"><i style="background:${c}"></i></button>`).join("");
+  sw.style.display = cols.length ? "" : "none"; sw.previousElementSibling.style.display = cols.length ? "" : "none";
+  sw.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { if (P.tool === "hl") P.hlColor = b.dataset.c; else P.color = b.dataset.c; setTool(P.tool); });
+}
+document.querySelectorAll("#tools [data-tool]").forEach(b => b.onclick = () => setTool(P.tool === b.dataset.tool && b.dataset.tool !== "cursor" ? "cursor" : b.dataset.tool));
+document.getElementById("undo").onclick = undo;
+document.getElementById("clear").onclick = clearAll;
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input,select,textarea")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = { v: "cursor", escape: "cursor", p: "pen", h: "hl", e: "eraser", l: "laser" }[e.key.toLowerCase()];
+  if (k) { e.preventDefault(); setTool(k); }
+  if (e.key.toLowerCase() === "f") document.getElementById("full").click();
+});
+setTool("cursor");
+start();
+</script>
+</body>
+</html>
