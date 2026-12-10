@@ -107,6 +107,7 @@
 .daychip input{padding:2px 4px;font-size:.85rem}
 tr.drow td{border-top:none;padding-top:0}
 tr.arow td{border-bottom:none}
+  button.linkbtn{background:none;border:none;color:var(--blue-dk);font-weight:700;padding:2px 0;font-size:.85rem;cursor:pointer;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -812,12 +813,15 @@ function renderSchedule() {
   const allSecs = S.data.sections.map(x => x.id);
   const ref = a => a.dates[allSecs[0]] || Object.values(a.dates)[0];
   const differs = a => allSecs.some(x => JSON.stringify(a.dates[x] || null) !== JSON.stringify(ref(a) || null));
+  // Due dates set class by class (e.g. Midterm Review due the morning of each class's midterm)
+  const dueDiffers = a => new Set(allSecs.map(x => a.dates[x] ? localDay(a.dates[x].due) : "")).size > 1;
   const tests = S.data.unit_tests.filter(u => u.unit === S.unit).map(u => u.date).sort();
   const savedStarts = a => (a.day_starts || []).filter(x => x > 1 && x <= a.nprob).sort((x, y) => x - y);
   if (!S.gdraft || S.gdraft.unit !== S.unit) {
     S.gdraft = { unit: S.unit, test: tests[tests.length - 1] || "", dirty: false,
       rows: Object.fromEntries(as.map(a => { const d = ref(a);
-        return [a.id, { opens: d ? localDay(d.opens) : "", due: d ? localDay(d.due) : "",
+        const dueBy = Object.fromEntries(allSecs.map(x => [x, a.dates[x] ? localDay(a.dates[x].due) : ""]));
+        return [a.id, { opens: d ? localDay(d.opens) : "", due: d ? localDay(d.due) : "", dueBy, byClass: dueDiffers(a),
                         starts: savedStarts(a).join(", "), targets: [...(a.day_targets || [])].map(x => x || "") }]; })) };
   }
   const G = S.gdraft;
@@ -838,8 +842,12 @@ function renderSchedule() {
       ${as.map(a => { const d = ref(a);
         return `<tr class="arow"><td><b>${esc(a.title)}</b><div class="mutedtxt">${a.nprob} questions</div></td>
         <td><input type="date" data-d="${a.id}" data-k="opens" value="${G.rows[a.id].opens}"></td>
-        <td><input type="date" data-d="${a.id}" data-k="due" value="${G.rows[a.id].due}"></td>
-        <td class="mutedtxt">${d ? "closes " + fmtD(d.closes) : "not scheduled"}${differs(a) ? `<br><span class="bad" style="font-weight:600">Dates differ between sections; saving makes them match</span>` : ""}</td></tr>
+        <td>${G.rows[a.id].byClass
+              ? allSecs.map(x => `<label class="mutedtxt" style="display:block;white-space:nowrap">${esc(SL(x))} <input type="date" data-dueby="${a.id}" data-sec="${x}" value="${G.rows[a.id].dueBy[x] || ""}"></label>`).join("")
+                + (allSecs.length > 1 ? `<button class="linkbtn" data-oneDue="${a.id}">Same for all classes</button>` : "")
+              : `<input type="date" data-d="${a.id}" data-k="due" value="${G.rows[a.id].due}">`
+                + (allSecs.length > 1 ? `<br><button class="linkbtn" data-byClass="${a.id}">Different by class</button>` : "")}</td>
+        <td class="mutedtxt">${d ? "closes " + fmtD(d.closes) : "not scheduled"}${!G.rows[a.id].byClass && differs(a) ? `<br><span class="bad" style="font-weight:600">Dates differ between sections; saving makes them match</span>` : ""}</td></tr>
         <tr class="drow"><td colspan="4"><div class="row" style="align-items:flex-start;gap:14px">
           <label class="mutedtxt" style="white-space:nowrap">New day starts at question<br><input type="text" data-st="${a.id}" value="${esc(G.rows[a.id].starts)}" placeholder="e.g. 4, 10" style="width:120px"></label>
           <div class="daychips">${dayChips(a)}</div></div></td></tr>`; }).join("")}
@@ -877,6 +885,11 @@ function renderSchedule() {
   document.getElementById("rf").onclick = () => { S.gdraft = null; refresh(); };
   wireUnitPicker(() => { S.gdraft = null; renderSchedule(); });
   app.querySelectorAll("[data-d]").forEach(inp => inp.onchange = () => { G.rows[inp.dataset.d][inp.dataset.k] = inp.value; inp.classList.add("dirty"); dirty(); });
+  app.querySelectorAll("[data-dueby]").forEach(inp => inp.onchange = () => { G.rows[inp.dataset.dueby].dueBy[inp.dataset.sec] = inp.value; inp.classList.add("dirty"); dirty(); });
+  app.querySelectorAll("[data-byclass]").forEach(b => b.onclick = () => { const r = G.rows[b.dataset.byclass];
+    r.byClass = true; allSecs.forEach(x => { if (!r.dueBy[x]) r.dueBy[x] = r.due; }); G.dirty = true; renderSchedule(); });
+  app.querySelectorAll("[data-onedue]").forEach(b => b.onclick = () => { const r = G.rows[b.dataset.onedue];
+    r.byClass = false; r.due = r.due || r.dueBy[allSecs[0]] || ""; G.dirty = true; renderSchedule(); });
   app.querySelectorAll("[data-st]").forEach(inp => inp.onchange = () => { G.rows[inp.dataset.st].starts = inp.value; G.dirty = true; renderSchedule(); });
   app.querySelectorAll("[data-aim]").forEach(inp => inp.onchange = () => { G.rows[inp.dataset.aim].targets[+inp.dataset.k] = inp.value; inp.classList.add("dirty"); dirty(); });
   document.getElementById("utest").onchange = e => { G.test = e.target.value; e.target.classList.add("dirty"); dirty(); };
@@ -890,7 +903,7 @@ function renderSchedule() {
       const lastB = paceDay(last, "B") || paceDay(last, "A");
       const due = lastB ? (nextClass(lastB, "B") || nextClass(lastB, "A")) : "";
       if (!opens || !due) continue;
-      const r = G.rows[a.id]; r.opens = opens; r.due = due; n++;
+      const r = G.rows[a.id]; r.opens = opens; if (!r.byClass) r.due = due; n++;
       const rs = rangesOf(a); if (rs && rs.length) r.targets = paceAims(first, last, rs.length);
     }
     const t = PACE.filter(r => /test|assessment/i.test(r.topic) && (paceCode(r.topic) || "").split(".")[0] === paceUnit(S.unit)).map(r => r.date).sort().pop();
@@ -902,12 +915,22 @@ function renderSchedule() {
     const btn = document.getElementById("save"); const plan = [];
     for (const a of as) {
       const r = G.rows[a.id];
+      if (r.byClass) {
+        for (const x of allSecs) {
+          const du = r.dueBy[x] || "";
+          if (!!r.opens !== !!du) return alertBox(`${a.title}: enter an open date and a due date for every class (or clear them all).`);
+          if (r.opens && du < r.opens) return alertBox(`${a.title}: ${SL(x)}'s due date is before the open date.`);
+        }
+      } else {
       if (!!r.opens !== !!r.due) return alertBox(`${a.title}: enter both an open date and a due date (or clear both).`);
       if (r.opens && r.due < r.opens) return alertBox(`${a.title}: the due date is before the open date.`);
+      }
       let st; try { st = parseStarts(r.starts, a.nprob); } catch (e) { return alertBox(`${a.title}: ${e.message}`); }
       const tg = Array.from({ length: st.length ? st.length + 1 : 0 }, (_, k) => r.targets[k] || null);
       const cur = ref(a);
-      const sameDates = !differs(a) && (cur ? localDay(cur.opens) === r.opens && localDay(cur.due) === r.due : !r.opens);
+      const sameDates = r.byClass
+        ? allSecs.every(x => { const dx = a.dates[x]; return dx ? localDay(dx.opens) === r.opens && localDay(dx.due) === (r.dueBy[x] || "") : !r.opens; })
+        : !differs(a) && (cur ? localDay(cur.opens) === r.opens && localDay(cur.due) === r.due : !r.opens);
       const sameDays = JSON.stringify(st) === JSON.stringify(savedStarts(a))
         && JSON.stringify(tg) === JSON.stringify(Array.from({ length: tg.length }, (_, k) => (a.day_targets || [])[k] || null));
       plan.push({ a, r, st, tg, sameDates, sameDays });
@@ -918,7 +941,10 @@ function renderSchedule() {
         await rpc("aps_teacher_set_unit_test", { p_password: S.pw, p_unit: S.unit, p_sections: allSecs, p_test: G.test || null });
       for (const x of plan) {
         if (!x.sameDays) await rpc("aps_teacher_set_days", { p_password: S.pw, p_assignment: x.a.id, p_starts: x.st, p_targets: x.tg });
-        if (!x.sameDates) await rpc("aps_teacher_set_dates", { p_password: S.pw, p_assignment: x.a.id, p_sections: allSecs,
+        if (!x.sameDates && x.r.byClass) {
+          for (const sec of allSecs) await rpc("aps_teacher_set_dates", { p_password: S.pw, p_assignment: x.a.id, p_sections: [sec],
+              p_opens: x.r.opens ? at7(x.r.opens) : null, p_due: x.r.opens ? at7(x.r.dueBy[sec]) : null });
+        } else if (!x.sameDates) await rpc("aps_teacher_set_dates", { p_password: S.pw, p_assignment: x.a.id, p_sections: allSecs,
             p_opens: x.r.opens ? at7(x.r.opens) : null, p_due: x.r.opens ? at7(x.r.due) : null });
       }
       S.gdraft = null; await refresh(); alertBox("Schedule saved.", true);

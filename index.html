@@ -106,6 +106,9 @@
   .topbar .t small{color:var(--muted)}
   .total{background:var(--card);border:2px solid var(--blue);border-radius:12px;padding:4px 12px;text-align:center;font-weight:800}
   .total small{display:block;font-weight:600;color:var(--muted);font-size:.72rem}
+  .total.mt{border-color:var(--orange)}
+  .mtband{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:4px 0 12px;padding:9px 14px;border-radius:12px;background:var(--orange-lt);border-left:5px solid var(--orange)}
+  .mtband b{color:#B34A00} .mtband span{color:var(--muted);font-weight:600;font-size:.9rem}
   details.rules{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0 18px;font-size:.94rem}
   details.rules summary{font-weight:700;cursor:pointer;color:var(--blue-dk)}
   details.rules ul{margin:8px 0 2px;padding-left:20px}
@@ -631,20 +634,32 @@ async function showAssignment(id) {
   const annP = annLoad(id);
   try { state.assignment = await rpc("aps_assignment", { p_token: state.token, p_assignment: id }); await annP; }
   catch (e) { if (e.message !== "__handled") app.innerHTML = `<div class="err">${esc(e.message)}</div><button class="back" onclick="showList()">← All homework</button>`; return; }
+  // A paired assignment (e.g. Midterm Review inside Unit 5) shows on the same page, day by day, but keeps its own grade
+  state.pair = null;
+  if (state.assignment.pair) {
+    try { state.pair = await rpc("aps_assignment", { p_token: state.token, p_assignment: state.assignment.pair }); }
+    catch (e) { state.pair = null; }   // not open for this class (or not scheduled): just show the main assignment
+  }
   state.pending = {}; state.confirm = null; state.feedback = {}; state.pick = {};
   renderAssignment();
   window.scrollTo(0, 0);
-  const cd = curDay(state.assignment.days);   // jump to the first day that isn't finished
+  const cd = curDay(state.pair ? state.cdays : state.assignment.days);   // jump to the first day that isn't finished
   if (cd && cd.n > 1 && state.assignment.status !== "closed") { const h = document.getElementById("day-" + cd.n); if (h) h.scrollIntoView(); }
 }
 
+// Which assignment a question belongs to (the main one, or the paired one shown on the same page)
+function ownerOf(pid) {
+  if (state.pair && state.pair.problems.some(pr => pr.parts.some(p => p.id === pid))) return state.pair;
+  return state.assignment;
+}
 function findPart(pid) {
-  for (const pr of state.assignment.problems) for (const p of pr.parts) if (p.id === pid) return p;
+  for (const pr of ownerOf(pid).problems) for (const p of pr.parts) if (p.id === pid) return p;
 }
 function replacePart(newPart) {
-  for (const pr of state.assignment.problems) pr.parts = pr.parts.map(p => p.id === newPart.id ? newPart : p);
-  let total = 0; state.assignment.problems.forEach(pr => pr.parts.forEach(p => total += Number(p.score)));
-  state.assignment.score = total;
+  const a = ownerOf(newPart.id);
+  for (const pr of a.problems) pr.parts = pr.parts.map(p => p.id === newPart.id ? newPart : p);
+  let total = 0; a.problems.forEach(pr => pr.parts.forEach(p => total += Number(p.score)));
+  a.score = total;
 }
 
 function renderAssignment() {
@@ -658,6 +673,7 @@ function renderAssignment() {
       <button class="back" id="back">← All homework</button>
       <div class="t"><b>${esc(a.title)}</b><small>${sub}</small></div>
       <div class="total" id="total">${fmt(a.score)}<small>of 100</small></div>
+      ${state.pair ? `<div class="total mt" id="ptotal" title="${esc(state.pair.title)}: its own grade">${fmt(state.pair.score)}<small>Midterm</small></div>` : ""}
     </div>
     ${annTipOff() ? "" : `<div class="anntip" id="anntip"><span>✏️ Select words to <span class="k">highlight</span> or add a 📝 note · tap ⊘ to cross out a choice</span><button id="anntipx" title="Hide this tip" aria-label="Hide this tip">×</button></div>`}
     ${a.status === "late" ? `<div class="banner">This assignment is late. Questions you finish now lose 2% for each school day past the due date.</div>` : ""}
@@ -670,13 +686,32 @@ function renderAssignment() {
       <li>Late work loses <b>2%</b> per school day (a right answer still keeps at least 50%).</li>
       <li>Homework is due at <b>7:00 AM</b> on your next class day.</li>
       <li>Tap <b>📈 Desmos</b> on any problem for the same calculator you'll use on the AP exam. Tap a graph to make it bigger.</li></ul></details>
-    ${a.days && a.days.length ? `<div class="daynav" id="daynav"></div>` : ""}
-    ${a.problems.map((pr, i) => dayHead(a, i + 1) + renderProblem(pr)).join("")}`;
+    ${state.pair ? `<div class="daynav" id="daynav"></div>` + pairedHTML(a, state.pair)
+      : (a.days && a.days.length ? `<div class="daynav" id="daynav"></div>` : "") + a.problems.map((pr, i) => dayHead(a, i + 1) + renderProblem(pr)).join("")}`;
   document.getElementById("back").onclick = showList;
   const tx = document.getElementById("anntipx");
   if (tx) tx.onclick = () => { try { localStorage.setItem("aps_anntip_off", "1"); } catch (e) {} document.getElementById("anntip").remove(); };
   updateDays();
   wire();
+}
+
+// Paired page: Day k = the main assignment's Day k questions, then the paired assignment's Day k questions.
+// Extra paired days (more days than the main assignment) show only paired questions.
+function pairedHTML(a, b) {
+  const daysOf = x => x.days && x.days.length ? x.days : [{ n: 1, from: 1, to: x.problems.length }];
+  const da = daysOf(a), db = daysOf(b), n = Math.max(da.length, db.length);
+  const rng = (d, word) => d ? `${word} ${d.to > d.from ? `Q${d.from}–${d.to}` : `Q${d.from}`}` : "";
+  state.cdays = []; let html = "";
+  for (let k = 1; k <= n; k++) {
+    const x = da[k - 1], y = db[k - 1];
+    const pa = x ? a.problems.slice(x.from - 1, x.to) : [], pb = y ? b.problems.slice(y.from - 1, y.to) : [];
+    const target = (y && y.target) || (x && x.target) || null;
+    state.cdays.push({ n: k, target, probs: [...pa, ...pb], parts: 0, done: 0 });
+    html += `<div class="dayhead" id="day-${k}" data-day="${k}"><b>Day ${k}</b><span class="dm">${[rng(x, "Homework"), rng(y, "Midterm Review")].filter(Boolean).join(" + ")}${target ? " · " + aimTxt({ target }) : ""}</span><span class="dp"></span></div>`;
+    html += pa.map(renderProblem).join("");
+    if (pb.length) html += `<div class="mtband"><b>🧠 Midterm Review</b><span>${esc(b.title)} · its own grade · ${dueLine(b)}</span></div>` + pb.map(renderProblem).join("");
+  }
+  return html;
 }
 
 function dayHead(a, num) {
@@ -685,6 +720,7 @@ function dayHead(a, num) {
 }
 // Recount each day's progress from the parts on the page (after every answer)
 function updateDays() {
+  if (state.pair) return updatePairedDays();
   const a = state.assignment; if (!a.days || !a.days.length) return;
   for (const d of a.days) {
     const qs = a.problems.slice(d.from - 1, d.to), ps = qs.flatMap(pr => pr.parts);
@@ -696,6 +732,21 @@ function updateDays() {
   const nav = document.getElementById("daynav"), cur = curDay(a.days);
   if (nav) {
     nav.innerHTML = a.days.map(d => `<button data-go="${d.n}" class="${d.done === d.parts ? "ok" : ""} ${cur && cur.n === d.n ? "cur" : ""}">${d.done === d.parts ? "✓ " : ""}Day ${d.n}</button>`).join("");
+    nav.querySelectorAll("[data-go]").forEach(b => b.onclick = () => document.getElementById("day-" + b.dataset.go).scrollIntoView({ behavior: "smooth" }));
+  }
+}
+
+function updatePairedDays() {
+  for (const d of state.cdays) {
+    const ps = d.probs.flatMap(pr => pr.parts);
+    d.parts = ps.length; d.done = ps.filter(p => p.done).length;
+    const qdone = d.probs.filter(pr => pr.parts.every(p => p.done)).length;
+    const h = app.querySelector(`.dayhead[data-day="${d.n}"]`);
+    if (h) { h.classList.toggle("done", d.done === d.parts); h.querySelector(".dp").textContent = d.done === d.parts ? "✓ Done" : `${qdone} of ${d.probs.length} questions done`; }
+  }
+  const nav = document.getElementById("daynav"), cur = curDay(state.cdays);
+  if (nav) {
+    nav.innerHTML = state.cdays.map(d => `<button data-go="${d.n}" class="${d.done === d.parts ? "ok" : ""} ${cur && cur.n === d.n ? "cur" : ""}">${d.done === d.parts ? "✓ " : ""}Day ${d.n}</button>`).join("");
     nav.querySelectorAll("[data-go]").forEach(b => b.onclick = () => document.getElementById("day-" + b.dataset.go).scrollIntoView({ behavior: "smooth" }));
   }
 }
@@ -715,7 +766,8 @@ const hintCost = (p, tier) => tier ? p.hint_costs[tier - 1] : 0;
 const maxPct = (p, tier = p.hint_tier) => Math.max(50, 100 - hintCost(p, tier) - 5 * p.wrong);
 
 function renderPart(p) {
-  const locked = p.done || state.assignment.status === "closed";
+  const A = ownerOf(p.id);
+  const locked = p.done || A.status === "closed";
   const left = p.max_attempts - p.wrong;
   const fb = state.feedback[p.id];
   let fbHtml = "";
@@ -729,7 +781,7 @@ function renderPart(p) {
   } else if (p.done) {
     fbHtml = `<div class="fb out"><b>Out of tries.</b> This question scores 0.
       <div class="x"><b>Answer:</b> ${p.answer_display}</div><div class="x">${p.explanation || ""}</div></div>`;
-  } else if (state.assignment.status === "closed") {
+  } else if (A.status === "closed") {
     fbHtml = `<div class="fb out"><b>Answer:</b> ${p.answer_display || ""}<div class="x">${p.explanation || ""}</div></div>`;
   } else if (fb) {
     fbHtml = fb.invalid ? `<div class="fb info">${fb.msg}</div>`
@@ -737,11 +789,11 @@ function renderPart(p) {
            <div class="x">${left} ${left === 1 ? "try" : "tries"} left.${left <= 2 && p.hint_tier < p.hint_count ? " A hint might help." : ""}</div></div>`;
   }
   // Struggling (2+ wrong tries on this question): point to the unit's Study Hub
-  const hub = state.assignment.hub_url;
+  const hub = A.hub_url;
   if (hub && !locked && p.wrong >= 2) {
     fbHtml += `<div class="hub ${left === 1 ? "urgent" : ""}">
       <span>${left === 1 ? "<b>One try left.</b> Review this in the Study Hub before your last try." : "<b>Stuck?</b> Review this topic in the Study Hub. It's free and won't use a try."}</span>
-      <a href="${esc(hub)}" target="_blank" rel="noopener" data-hub="${p.id}">📚 Open ${esc(state.assignment.hub_label || "Study Hub")} ↗</a></div>`;
+      <a href="${esc(hub)}" target="_blank" rel="noopener" data-hub="${p.id}">📚 Open ${esc(A.hub_label || "Study Hub")} ↗</a></div>`;
   }
   const nextHint = p.hint_tier + 1;
   const showHintBtn = !locked && p.hint_tier < p.hint_count;
@@ -869,6 +921,7 @@ function rerenderPart(pid) {
   const tmp = document.createElement("div"); tmp.innerHTML = renderPart(findPart(pid));
   el.replaceWith(tmp.firstElementChild);
   document.getElementById("total").innerHTML = `${fmt(state.assignment.score)}<small>of 100</small>`;
+  const pt = document.getElementById("ptotal"); if (pt && state.pair) pt.innerHTML = `${fmt(state.pair.score)}<small>Midterm</small>`;
   updateDays();
   wire();
 }
@@ -915,7 +968,7 @@ const annTipOff = () => { try { return localStorage.getItem("aps_anntip_off") ==
 const annKeys = pr => ["s:" + pr.id, ...pr.parts.map(p => "p:" + p.id)];
 const annHas = pr => annKeys(pr).some(k => (ANN.data.hl[k] || []).length) || pr.parts.some(p => annOut(p.id).length);
 function annClearProblem(prid) {     // one problem's highlights, notes, and crossed-out choices
-  const pr = state.assignment.problems.find(x => x.id === prid); if (!pr) return;
+  const pr = [...state.assignment.problems, ...(state.pair ? state.pair.problems : [])].find(x => x.id === prid); if (!pr) return;
   annKeys(pr).forEach(k => delete ANN.data.hl[k]);
   const hadOut = pr.parts.filter(p => annOut(p.id).length);
   pr.parts.forEach(p => { if (ANN.data.el) delete ANN.data.el[p.id]; });
@@ -927,7 +980,7 @@ function annClearProblem(prid) {     // one problem's highlights, notes, and cro
 function annSyncClear() {            // show each problem's Clear button only when it has marks
   if (!state.assignment) return;
   app.querySelectorAll("[data-clr]").forEach(b => {
-    const pr = state.assignment.problems.find(x => x.id === b.dataset.clr);
+    const pr = [...state.assignment.problems, ...(state.pair ? state.pair.problems : [])].find(x => x.id === b.dataset.clr);
     b.hidden = !(pr && annHas(pr));
     b.onclick = () => annClearProblem(b.dataset.clr);
   });
