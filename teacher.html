@@ -71,6 +71,16 @@
   tr.tmpaused td{background:#FFF6F6}
   .tmdist{display:flex;gap:4px;flex-wrap:wrap} .tmdist span{border:1.5px solid var(--line);border-radius:8px;padding:1px 8px;font-size:.85rem;cursor:pointer;background:#fff}
   .tmdist span.key{border-color:#2E7D32;background:#E8F5E9;color:#2E7D32;font-weight:800}
+  .tmqgrid{display:grid;grid-template-columns:repeat(var(--nv,2),minmax(0,1fr));gap:14px;align-items:start}
+  .tmq{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;font-size:.92rem}
+  .tmq .vh{font-weight:800;color:var(--blue-dk);margin-bottom:6px}
+  .tmq .ctx{background:#F7FAFC;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+  .tmq .ctx p{margin:0 0 6px} .tmq img.fig{display:block;max-width:100%;height:auto;margin:8px 0;border:1px solid var(--line);border-radius:8px}
+  .tmq table.grid{border-collapse:collapse;margin:6px 0;font-size:.85rem} .tmq table.grid th,.tmq table.grid td{border:1px solid #B9C9D6;padding:3px 8px;text-align:center}
+  .tmq table.grid th{background:var(--blue-lt)}
+  .tmq ol{margin:8px 0 0;padding-left:0;list-style:none} .tmq li{display:flex;gap:8px;padding:4px 8px;border-radius:8px;margin:2px 0}
+  .tmq li b{min-width:18px} .tmq li.key{background:#E8F5E9;color:#1B5E20;font-weight:600}
+  @media (max-width:900px){ .tmqgrid{grid-template-columns:1fr} }
   .pa{margin-top:16px;background:#FFF7F0;border:1.5px solid #F8C9A3;border-radius:12px;padding:14px 16px}
   .tag.ext{background:#F1ECFA;color:#5B3A99} .tag.behind{background:#FDECEC;color:#C62828} .tag.sec{background:var(--blue-lt);color:var(--blue-dk)} .tag.sp{background:#F1ECFA;color:#5B3A99}
   .pin{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:2px;font-size:1.05rem}
@@ -1557,14 +1567,14 @@ async function renderTests() {
         <button class="btn alt" id="tmprev">👁 Try it as your test student</button></div></div>
     <div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><div><b style="font-size:1.1rem">${esc(t.title)}</b>
       <span class="mutedtxt">· ${t.questions} questions · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}</span></div>
-      <div class="seg">${[["live","🔴 Live"],["results","📊 Results"],["settings","⚙️ Settings"]].map(([k, l]) => `<button data-sub="${k}" class="${S.tmSub === k ? "on" : ""}">${l}</button>`).join("")}</div></div></div>
+      <div class="seg">${[["live","🔴 Live"],["results","📊 Results"],["questions","📋 Questions"],["settings","⚙️ Settings"]].map(([k, l]) => `<button data-sub="${k}" class="${S.tmSub === k ? "on" : ""}">${l}</button>`).join("")}</div></div></div>
     <div id="tmbody"></div>`;
   const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; renderTests(); };
   app.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { S.tmSub = b.dataset.sub; clearInterval(S.tmTimer); renderTests(); });
   document.getElementById("tmprev").onclick = async () => {
     try { const r = await rpc("aps_teacher_preview", { p_password: S.pw, p_reset: false }); localStorage.setItem("aps_token", r.token); window.open("test.html", "_blank"); }
     catch (e) { alertBox(e.message); } };
-  ({ live: tmLive, results: tmResults, settings: tmSettings })[S.tmSub](t);
+  ({ live: tmLive, results: tmResults, questions: tmQuestions, settings: tmSettings })[S.tmSub](t);
 }
 const fmtN = x => (Math.round(Number(x) * 100) / 100).toString();
 async function tmReloadTests() { try { S.tm = await rpc("tm_teacher_tests", { p_password: S.pw }); } catch (e) { alertBox(e.message); } }
@@ -1585,6 +1595,9 @@ function tmLive(t) {
           <button class="btn warn" data-w="end_all">End test &amp; submit everyone</button>`
         : `<span class="tmst ns" style="font-size:.95rem">Closed for ${esc(w.label)}</span><button class="btn" data-w="open">▶ Open test for ${esc(w.label)}</button>`}
       <span style="margin-left:auto" class="mutedtxt">Unlock code</span><span class="tmcode">${esc(w.code || "----")}</span><button class="btn alt sm" data-w="new_code" title="Make a new code">↻</button>
+      ${(t.versions || []).length > 1 ? `<label class="mutedtxt">Questions <select id="tmver">
+        <option value="mix" ${w.version === "mix" ? "selected" : ""}>Mixed A/B (random per question)</option>
+        ${t.versions.map(v => `<option value="${esc(v)}" ${w.version === v ? "selected" : ""}>Version ${esc(v)} only</option>`).join("")}</select></label>` : ""}
       <label class="mutedtxt">Minutes <input type="number" id="tmmin" min="1" max="300" value="${w.minutes || ""}" placeholder="${t.minutes}" style="width:70px"></label>
     </div><p class="mutedtxt" style="margin:8px 0 0">Students in ${esc(w.label)} see the test once it's open. When a student's test pauses, click <b>Unlock</b> below, or walk over and type the unlock code on their screen.</p></div>`}
     <div class="card" style="padding:0"><div class="row" style="justify-content:space-between;padding:12px 16px"><b id="tmcount">Loading…</b><span class="mutedtxt" id="tmupd"></span></div>
@@ -1594,6 +1607,7 @@ function tmLive(t) {
     if (b.dataset.w === "end_all" && !confirm(`End the test for ${w.label}? Everyone still working is submitted right now.`)) return;
     tmWin(t, S.tmSec, b.dataset.w); });
   const mi = document.getElementById("tmmin"); if (mi) mi.onchange = () => tmWin(t, S.tmSec, "minutes", mi.value);
+  const vs = document.getElementById("tmver"); if (vs) vs.onchange = () => tmWin(t, S.tmSec, "version", vs.value);
   const tbl = document.getElementById("tmtable");
   tbl.onclick = async e => { const b = e.target.closest("[data-a]"); if (!b) return;
     const act = b.dataset.a; let val = null;
@@ -1646,7 +1660,8 @@ async function tmResults(t) {
   if (!S.tmRsec) S.tmRsec = "all";
   const subs = d.attempts.filter(a => a.status === "submitted" && !a.is_test && (S.tmRsec === "all" || a.section === S.tmRsec));
   const avg = subs.length ? subs.reduce((p, a) => p + a.score / a.possible, 0) / subs.length * 100 : null;
-  const qs = d.questions.filter(q => q.version === "A");
+  const qs = d.questions.slice().sort((p, q) => p.sort - q.sort || p.version.localeCompare(q.version));
+  const multi = new Set(qs.map(q => q.version)).size > 1;
   body.innerHTML = `
     <div class="card"><h2 style="margin-top:0">Release scores</h2>
       <p class="mutedtxt" style="margin-top:-4px">Students see only their score (out of ${fmtN(t.possible)}) on the test page after you release it for their class.</p>
@@ -1662,11 +1677,11 @@ async function tmResults(t) {
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0;margin:0">Questions</h2>
       <p class="mutedtxt" style="padding:0 16px">Green is the key. Click a different letter to change the key; every score updates right away.</p>
       <div style="overflow:auto"><table class="t"><thead><tr><th>#</th><th>Question</th><th>% right</th><th>Answers chosen</th></tr></thead><tbody>
-      ${qs.map((q, k) => { const n = subs.length, cnt = {}; let right = 0;
-        subs.forEach(a => { const v = a.answers[q.id]; cnt[v ?? "—"] = (cnt[v ?? "—"] || 0) + 1; if (q.kind === "mc" && v === q.answer.id) right++; });
+      ${qs.map((q, k) => { const got = subs.filter(a => (a.qids || []).includes(q.id)), n = got.length, cnt = {}; let right = 0;
+        got.forEach(a => { const v = a.answers[q.id]; cnt[v ?? "—"] = (cnt[v ?? "—"] || 0) + 1; if (q.kind === "mc" && v === q.answer.id) right++; });
         const pct = n ? Math.round(100 * right / n) : null;
         const txt = (q.prompt || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-        return `<tr><td><b>${k + 1}</b></td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
+        return `<tr><td style="white-space:nowrap"><b>${q.sort}</b>${multi ? ` <span class="tag sec">${esc(q.version)}</span>` : ""}${n ? `<div class="mutedtxt" style="font-size:.75rem">${n} took it</div>` : ""}</td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
           <td><b style="color:${pct == null ? "inherit" : pct < 50 ? "#C62828" : pct < 75 ? "#B34A00" : "#2E7D32"}">${pct == null ? "—" : pct + "%"}</b></td>
           <td>${q.kind === "mc" ? `<div class="tmdist">${q.choices.map(c => `<span class="${c.id === q.answer.id ? "key" : ""}" data-key="${esc(c.id)}" data-q="${esc(q.id)}" title="${esc(c.html.replace(/<[^>]+>/g, ""))}">${esc(c.id)} ${cnt[c.id] || 0}</span>`).join("")}${cnt["—"] ? `<span class="mutedtxt">blank ${cnt["—"]}</span>` : ""}</div>` : ""}</td></tr>`; }).join("")}
       </tbody></table></div></div>
@@ -1688,6 +1703,25 @@ async function tmResults(t) {
     const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const el = document.createElement("a"); el.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     el.download = `${t.title.replace(/[^\w ]+/g, "")} scores.csv`; el.click(); };
+}
+
+
+// ---- Questions: every slot with its versions side by side, key highlighted (teacher review before test day)
+async function tmQuestions(t) {
+  const body = document.getElementById("tmbody"); body.innerHTML = `<div class="card mutedtxt">Loading…</div>`;
+  let d; try { d = await rpc("tm_teacher_results", { p_password: S.pw, p_test: t.id }); } catch (e) { body.innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  const vers = [...new Set(d.questions.map(q => q.version))].sort();
+  const slots = [...new Set(d.questions.map(q => q.sort))].sort((a, b) => a - b);
+  const card = q => q ? `<div class="tmq"><div class="vh">Version ${esc(q.version)}</div>
+      ${q.context ? `<div class="ctx">${q.context}</div>` : ""}<div>${q.prompt}</div>
+      ${q.kind === "mc" ? `<ol>${q.choices.map(c => `<li class="${c.id === (q.answer || {}).id ? "key" : ""}"><b>${esc(c.id)}</b><span>${c.html}</span>${c.id === (q.answer || {}).id ? " ✓" : ""}</li>`).join("")}</ol>`
+        : `<p><b>Answer:</b> ${esc(JSON.stringify(q.answer))}</p>`}</div>` : `<div class="tmq mutedtxt">No version here.</div>`;
+  body.innerHTML = `<div class="card"><p style="margin:0">${vers.length > 1
+      ? `Each question slot has a Version ${vers.join(" and ")}. With <b>Mixed</b> (Live tab), each student gets a random version of every slot, and questions that share a table or setup switch together. Students see choices in shuffled order; letters here are the key's letters.`
+      : "These are the questions students see, with the key highlighted. Students see choices in shuffled order."}
+      To change a key, use the Results tab.</p></div>
+    ${slots.map(n => `<div class="card"><h2 style="margin-top:0">Question ${n}</h2>
+      <div class="tmqgrid" style="--nv:${vers.length}">${vers.map(v => card(d.questions.find(q => q.sort === n && q.version === v))).join("")}</div></div>`).join("")}`;
 }
 
 // ---- Settings
