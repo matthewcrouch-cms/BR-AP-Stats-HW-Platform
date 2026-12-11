@@ -1612,14 +1612,16 @@ async function tmPoll(t) {
   const now = new Date(d.now), skew = now - new Date();
   const left = x => { const ms = new Date(x.deadline) - now; if (ms <= 0) return "0:00"; const m = Math.floor(ms / 60000); return m + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"); };
   const ago = iso => { const s = Math.round((now - new Date(iso)) / 1000); return s < 60 ? s + "s" : Math.round(s / 60) + "m"; };
-  const label = { exit_fullscreen: "left full screen", hidden: "switched tabs", unlock: "unlocked", start: "started", submit: "submitted", auto_submit: "auto-submitted", add_time: "time added", reopen: "reopened", bad_code: "wrong unlock code", print: "tried to print" };
+  const label = { exit_fullscreen: "left full screen", hidden: "switched tabs", unlock: "unlocked", start: "started", submit: "submitted", auto_submit: "auto-submitted", add_time: "time added", reopen: "reopened", bad_code: "wrong unlock code", print: "tried to print", break: "took a break", break_end: "back from break" };
   const order = { paused: 0, active: 1, not_started: 2, submitted: 3 };
   const rows = d.students.slice().sort((a, b) => order[a.status] - order[b.status] || a.last.localeCompare(b.last));
   const c = s => rows.filter(x => x.status === s).length;
   document.getElementById("tmcount").innerHTML = `${c("submitted")} submitted · ${c("active")} working · ${c("paused") ? `<span style="color:#C62828">${c("paused")} paused</span> · ` : ""}${c("not_started")} not started`;
   document.getElementById("tmupd").textContent = "Live · updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   tbl.innerHTML = `<thead><tr><th>Student</th>${S.tmSec === "all" ? "<th>Sec</th>" : ""}<th>Status</th><th>Progress</th><th>Time left</th><th>Flags</th><th></th></tr></thead><tbody>${rows.map(x => {
-    const st = { not_started: `<span class="tmst ns">Not started</span>`, active: `<span class="tmst act">Working</span>`,
+    const brk = (x.events || []).filter(e => e.kind === "break" || e.kind === "break_end").pop();
+    const onBreak = x.status === "active" && brk && brk.kind === "break";
+    const st = { not_started: `<span class="tmst ns">Not started</span>`, active: onBreak ? `<span class="tmst ns" style="background:#FFF1E6;color:#B34A00">☕ On break ${ago(brk.at)}</span>` : `<span class="tmst act">Working</span>`,
       paused: `<span class="tmst pau">⏸ Paused ${x.paused_at ? ago(x.paused_at) : ""}</span>`, submitted: `<span class="tmst sub">✓ Submitted${x.auto ? " (auto)" : ""}</span>` }[x.status];
     const ev = (x.events || []).filter(e => !["start"].includes(e.kind));
     const flags = x.pauses ? `<span title="${esc(ev.map(e => new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "  " + (label[e.kind] || e.kind)).join("\n"))}" style="cursor:help">⚠️ left ${x.pauses}×</span>` : "";

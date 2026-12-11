@@ -52,6 +52,40 @@
   .choice .lt{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #9FB3C4;display:grid;place-items:center;font-weight:800;font-size:.9rem;color:var(--muted)}
   .choice.sel{border-color:var(--blue-dk);background:var(--blue-lt)}
   .choice.sel .lt{background:var(--blue-dk);border-color:var(--blue-dk);color:#fff}
+  .crow{display:flex;gap:8px;align-items:stretch;min-width:0}
+  .crow .choice{flex:1;min-width:0}
+  .elim{flex:none;align-self:center;width:36px;height:36px;background:#fff;border:1.5px solid #C9D7E2;border-radius:10px;color:#8FA6B8;font-size:1.05rem;font-weight:700;padding:0}
+  .elim:hover{border-color:var(--blue);color:var(--blue-dk)}
+  .crow.out .choice{opacity:.5} .crow.out .ctext{text-decoration:line-through;text-decoration-thickness:2px}
+  .crow.out .elim{color:var(--blue-dk);border-color:var(--blue)}
+  mark.hl{color:inherit;border-radius:3px;padding:0 1px;cursor:pointer}
+  mark.hl-y{background:#FFF07A} mark.hl-b{background:#BFE3FF} mark.hl-p{background:#FFC9E3}
+  mark.hl.hn{box-shadow:inset 0 -2px 0 rgba(31,111,168,.55)}
+  mark.hl.hn:last-of-type::after{content:"📝";font-size:.75em;margin-left:2px;vertical-align:super}
+  .clrmarks{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1.5px solid #C9D7E2;border-radius:99px;padding:4px 11px;font-size:.82rem;font-weight:700;color:var(--muted)}
+  .clrmarks:hover{border-color:#E6B3B3;color:#C62828;background:#FFF6F6}
+  .tip{font-size:.85rem;color:var(--muted);margin:-4px 0 12px}
+  .tip .k{background:#FFF07A;border-radius:3px;padding:0 3px;color:var(--ink)}
+  #annbar{position:absolute;z-index:45;display:none;gap:4px;align-items:center;background:#1B2733;border-radius:10px;padding:5px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #annbar.open{display:flex}
+  #annbar button{border:none;border-radius:7px;font-size:.85rem;font-weight:700;padding:6px 9px}
+  #annbar .sw{width:26px;height:26px;padding:0;border:2px solid #fff}
+  #annbar .nt{background:#fff;color:#1B2733}
+  #annpop{position:absolute;z-index:46;display:none;width:min(320px,calc(100vw - 24px));background:#fff;border:1px solid #C9D7E2;border-radius:12px;box-shadow:0 10px 28px rgba(27,39,51,.22);padding:12px}
+  #annpop.open{display:block}
+  #annpop .ah{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  #annpop .ah button{background:none;border:none;font-size:1.3rem;color:var(--muted)}
+  #annpop .sws{display:flex;gap:6px;margin-bottom:8px}
+  #annpop .sw{width:28px;height:28px;border-radius:50%;border:2px solid transparent}
+  #annpop .sw.on{border-color:#1B2733}
+  #annpop textarea{width:100%;min-height:80px;border:1.5px solid #C9D7E2;border-radius:8px;padding:8px;font:inherit;font-size:.92rem;resize:vertical}
+  #annpop .aa{display:flex;justify-content:space-between;margin-top:8px}
+  #annpop .aa button{font-weight:700;border-radius:8px;padding:6px 12px}
+  #annpop .del{background:#fff;border:1.5px solid #E6B3B3;color:#C62828}
+  #annpop .ok{background:var(--blue-dk);border:none;color:#fff}
+  #brk{position:fixed;inset:0;z-index:35;background:#EAF4FB;display:none;align-items:center;justify-content:center;text-align:center;padding:20px}
+  #brk.on{display:flex}
+  #brk .big{font-size:3.2rem;font-weight:800;color:var(--blue-dk);font-variant-numeric:tabular-nums}
   .num{font-size:1.1rem;padding:8px 10px;border:1.5px solid #C9D7E2;border-radius:10px;width:200px}
   .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:15}
   .nav .mid{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:62%}
@@ -89,6 +123,7 @@
   <span id="hname" class="muted" style="color:#EAF4FB"></span>
   <span class="sp"></span>
   <span class="save" id="save"></span>
+  <button class="hb" id="brkbtn" style="display:none" title="Hide your test while you step away">☕ Take a break</button>
   <button class="hb" id="calcbtn" style="display:none">📈 Desmos</button>
   <span class="timer" id="timer" style="display:none"></span>
 </header>
@@ -103,6 +138,13 @@
   <button class="btn go" id="unlockbtn">Unlock</button>
   <div class="err" id="lockerr"></div>
   <p class="muted" style="color:#C9D7E2;font-size:.9rem">The timer keeps running while your test is paused.</p>
+</div></div>
+<div id="brk"><div>
+  <div style="font-size:3rem">☕</div><h1>You're on a break</h1>
+  <p>Your test is hidden. <b>The timer is still running:</b></p>
+  <div class="big" id="brktime"></div>
+  <p class="muted">Stay in full screen. Leaving full screen still pauses your test.</p>
+  <button class="btn go" id="brkback" style="font-size:1.1rem;padding:12px 24px">Back to my test →</button>
 </div></div>
 <aside id="calc"><div class="bar"><span>📈 Desmos (AP version)</span><button class="btn alt" id="calcx" style="padding:4px 10px">Close</button></div></aside>
 
@@ -126,7 +168,7 @@ const goFull = () => { const el = document.documentElement; return (el.requestFu
 
 // ---------------- home: which tests can I take? ----------------
 async function home() {
-  stopTimers(); document.getElementById("timer").style.display = "none"; document.getElementById("calcbtn").style.display = "none";
+  stopTimers(); document.getElementById("timer").style.display = "none"; document.getElementById("calcbtn").style.display = "none"; document.getElementById("brkbtn").style.display = "none";
   document.getElementById("navbar").innerHTML = ""; document.getElementById("save").textContent = "";
   if (!T.token) return needLogin();
   let d; try { d = await rpc("tm_student_home", { p_token: T.token }); }
@@ -166,6 +208,8 @@ function load(st) {
   if (st.status === "submitted") return submittedScreen();
   if (T.i >= st.questions.length) T.i = 0;
   document.getElementById("calcbtn").style.display = st.calculator ? "" : "none";
+  document.getElementById("brkbtn").style.display = "";
+  annLoad();
   document.getElementById("timer").style.display = "";
   Object.assign(T.st.answers, T.pending);           // answers typed while offline
   render(); startTimers(); flush();
@@ -181,13 +225,23 @@ function render() {
   const prevCtx = T.i > 0 && qs[T.i - 1].grp && qs[T.i - 1].grp === q.grp;
   app.innerHTML = `<div class="card">
     <div class="qhead"><span class="qnum">Question ${T.i + 1} of ${qs.length}</span>
-      <button class="flag ${T.flags[q.id] ? "on" : ""}" id="flag">${T.flags[q.id] ? "🚩 Marked for review" : "🏳️ Mark for review"}</button></div>
-    ${q.context ? `<div class="context">${q.context}</div>` : ""}
-    <div class="prompt">${q.prompt}</div>
-    ${q.kind === "mc" ? `<div class="choices">${q.choices.map((c, k) => `<button class="choice ${v === c.id ? "sel" : ""}" data-c="${esc(c.id)}"><span class="lt">${letters[k]}</span><span>${c.html}</span></button>`).join("")}</div>`
+      <span style="display:flex;gap:8px">${annHas(q) ? `<button class="clrmarks" id="clr" title="Remove your highlights, notes, and cross-outs on this question">🧽 Clear my marks</button>` : ""}
+      <button class="flag ${T.flags[q.id] ? "on" : ""}" id="flag">${T.flags[q.id] ? "🚩 Marked for review" : "🏳️ Mark for review"}</button></span></div>
+    ${T.i === 0 && !T.tipSeen ? `<div class="tip">✏️ Select words to <span class="k">highlight</span> or add a 📝 note · tap ⊘ to cross out a choice</div>` : ""}
+    ${q.context ? `<div class="context" data-ann="c:${esc(q.grp || q.id)}">${q.context}</div>` : ""}
+    <div class="prompt" data-ann="p:${esc(q.id)}">${q.prompt}</div>
+    ${q.kind === "mc" ? `<div class="choices">${q.choices.map((c, k) => { const out = annOut(q.id).includes(c.id); return `<div class="crow ${out ? "out" : ""}">
+      <button class="choice ${v === c.id ? "sel" : ""}" data-c="${esc(c.id)}"><span class="lt">${letters[k]}</span><span class="ctext">${c.html}</span></button>
+      <button class="elim" data-elim="${esc(c.id)}" title="${out ? "Undo cross-out" : "Cross out this choice"}" aria-label="${out ? "Undo cross-out" : "Cross out this choice"}">${out ? "↺" : "⊘"}</button></div>`; }).join("")}</div>`
       : `<input class="num" id="num" inputmode="decimal" autocomplete="off" value="${esc(v ?? "")}"> ${esc(q.suffix || "")}`}
   </div>`;
-  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => answer(q.id, v === b.dataset.c ? null : b.dataset.c));
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
+    if (annOut(q.id).includes(b.dataset.c)) annToggleOut(q.id, b.dataset.c, true);   // picking a crossed-out choice brings it back
+    answer(q.id, v === b.dataset.c ? null : b.dataset.c); });
+  app.querySelectorAll("[data-elim]").forEach(b => b.onclick = () => annToggleOut(q.id, b.dataset.elim));
+  const cl = document.getElementById("clr"); if (cl) cl.onclick = () => annClearQ(q);
+  app.querySelectorAll("[data-ann]").forEach(annApply);
+  if (T.i > 0) T.tipSeen = true;
   const n = document.getElementById("num"); if (n) n.oninput = () => answer(q.id, n.value.trim() || null, true);
   document.getElementById("flag").onclick = () => { T.flags[q.id] = !T.flags[q.id]; ls.set("tm_flags_" + T.test, JSON.stringify(T.flags)); render(); };
   navbar();
@@ -252,6 +306,7 @@ function tick() {
   const left = Math.max(0, new Date(T.st.deadline) - (Date.now() + T.skew)), el = document.getElementById("timer");
   const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
   el.textContent = `⏱ ${m}:${String(s).padStart(2, "0")}`; el.classList.toggle("low", left < 5 * 60000);
+  document.getElementById("brktime").textContent = `${m}:${String(s).padStart(2, "0")}`;
   if (left < 5 * 60000 && !T.warned[5] && left > 60000) { T.warned[5] = 1; toastMsg("5 minutes left"); }
   if (left < 60000 && !T.warned[1] && left > 0) { T.warned[1] = 1; toastMsg("1 minute left. Your answers save automatically."); }
   if (left <= 0 && !T.ending) { T.ending = true; flush().finally(() => rpc("tm_submit", { p_token: T.token, p_test: T.test }).catch(() => {}).finally(() => setTimeout(refresh, 1500))); }
@@ -324,7 +379,7 @@ function submittedScreen() {
   stopTimers(); T.st = Object.assign(T.st || {}, { status: "submitted" }); T.submitting = true;
   setLock(false); document.querySelectorAll(".modal").forEach(m => m.remove());
   document.getElementById("navbar").innerHTML = ""; document.getElementById("timer").style.display = "none"; document.getElementById("save").textContent = "";
-  calcClose(); document.getElementById("calcbtn").style.display = "none";
+  calcClose(); document.getElementById("calcbtn").style.display = "none"; document.getElementById("brkbtn").style.display = "none"; endBreak(true); annHide();
   if (fsOn() && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   app.innerHTML = `<div class="card center"><div style="font-size:3rem">✅</div><h1>Submitted</h1>
     <p>Your answers are in. Your score will show on this page once Mr. Crouch releases it.</p>
@@ -332,6 +387,154 @@ function submittedScreen() {
   document.getElementById("back").onclick = () => { T.submitting = false; T.st = null; home(); };
 }
 
+
+// ---------------- take a break: hide the test, timer keeps running ----------------
+function startBreak() {
+  if (!T.st || T.st.status !== "active" || T.onBreak) return;
+  T.onBreak = true; annHide(); calcClose();
+  app.innerHTML = ""; document.getElementById("navbar").innerHTML = "";   // nothing left on screen to read
+  document.getElementById("brk").classList.add("on"); document.getElementById("brkbtn").style.display = "none";
+  rpc("tm_event", { p_token: T.token, p_test: T.test, p_kind: "break", p_detail: "" }).catch(() => {});
+}
+function endBreak(silent) {
+  if (!T.onBreak) return;
+  T.onBreak = false; document.getElementById("brk").classList.remove("on");
+  if (silent) return;
+  document.getElementById("brkbtn").style.display = "";
+  rpc("tm_event", { p_token: T.token, p_test: T.test, p_kind: "break_end", p_detail: "" }).catch(() => {});
+  render();
+}
+document.getElementById("brkbtn").onclick = startBreak;
+document.getElementById("brkback").onclick = () => endBreak();
+
+// ---------------- annotations (same tools as homework): highlight, note, cross out ----------------
+// Kept on this Chromebook only; they never affect the score.
+const ANN = { data: { hl: {}, el: {} }, sel: null };
+const HLC = { y: "#FFF07A", b: "#BFE3FF", p: "#FFC9E3" };
+const annKey = () => "tm_ann_" + T.test + "_" + String(T.token).slice(0, 8);
+function annLoad() { try { ANN.data = JSON.parse(ls.get(annKey()) || "null") || { hl: {}, el: {} }; } catch (e) { ANN.data = { hl: {}, el: {} }; }
+  ANN.data.hl = ANN.data.hl || {}; ANN.data.el = ANN.data.el || {}; }
+function annSave() { ls.set(annKey(), JSON.stringify(ANN.data)); syncClear(); }
+const annOut = qid => ANN.data.el[qid] || [];
+const annKeysQ = q => ["p:" + q.id, ...(q.context ? ["c:" + (q.grp || q.id)] : [])];
+const annHas = q => annKeysQ(q).some(k => (ANN.data.hl[k] || []).length) || annOut(q.id).length > 0;
+function syncClear() {      // show/hide this question's Clear button without redrawing the page
+  const q = T.st && T.st.questions && T.st.questions[T.i]; const has = q && annHas(q), b = document.getElementById("clr");
+  if (!!b !== !!has) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+}
+function annToggleOut(qid, cid, forceOff) {
+  const cur = new Set(annOut(qid));
+  if (cur.has(cid) || forceOff) cur.delete(cid);
+  else { cur.add(cid); if (T.st.answers[qid] === cid) { answer(qid, null); } }   // crossing out your pick un-picks it
+  ANN.data.el[qid] = [...cur]; ls.set(annKey(), JSON.stringify(ANN.data));
+  if (!forceOff) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+}
+function annClearQ(q) {
+  annKeysQ(q).forEach(k => delete ANN.data.hl[k]); delete ANN.data.el[q.id];
+  ls.set(annKey(), JSON.stringify(ANN.data)); annHide(); const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+// --- drawing highlights from saved character offsets ---
+const annRoot = key => app.querySelector(`[data-ann="${CSS.escape(key)}"]`);
+function annApply(root) {
+  root.querySelectorAll("mark.hl").forEach(m => m.replaceWith(...m.childNodes));
+  root.normalize(); root.dataset.annok = "1";
+  const key = root.dataset.ann, list = (ANN.data.hl[key] || []).map((h, i) => ({ h, i })).sort((a, b) => a.h.s - b.h.s);
+  for (const { h, i } of list) {
+    const nodes = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) nodes.push(n);
+    let pos = 0;
+    for (const n of nodes) {
+      const len = n.data.length, a = Math.max(h.s, pos), b = Math.min(h.e, pos + len);
+      const bad = /^(TABLE|TBODY|THEAD|TR|COLGROUP)$/.test(n.parentNode.nodeName);
+      if (a < b && !bad && n.data.slice(a - pos, b - pos).trim()) {
+        let t = n;
+        if (b - pos < len) t.splitText(b - pos);
+        if (a - pos > 0) t = t.splitText(a - pos);
+        const m = document.createElement("mark");
+        m.className = "hl hl-" + (h.c || "y") + (h.n ? " hn" : ""); m.dataset.k = key; m.dataset.i = i;
+        if (h.n) m.title = h.n;
+        t.parentNode.insertBefore(m, t); m.appendChild(t);
+      }
+      pos += len;
+    }
+  }
+}
+// --- selection → little toolbar ---
+const annBar = document.createElement("div"); annBar.id = "annbar";
+annBar.innerHTML = Object.entries(HLC).map(([c, col]) => `<button class="sw" data-c="${c}" style="background:${col}" title="Highlight" aria-label="Highlight"></button>`).join("")
+  + `<button class="nt" data-note>📝 Note</button>`;
+document.body.appendChild(annBar);
+annBar.addEventListener("mousedown", e => e.preventDefault());       // keep the text selected
+annBar.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  annAdd(b.dataset.c || "y", b.hasAttribute("data-note")); });
+function annHide() { annBar.classList.remove("open"); annPop.classList.remove("open"); ANN.sel = null; }
+function annCheckSel() {
+  const sel = window.getSelection();
+  if (!T.st || T.st.status !== "active" || T.onBreak || !sel.rangeCount || sel.isCollapsed) { annBar.classList.remove("open"); return; }
+  const r = sel.getRangeAt(0), el = n => n && (n.nodeType === 1 ? n : n.parentElement);
+  const root = el(r.startContainer) && el(r.startContainer).closest("[data-ann]");
+  if (!root || !app.contains(root) || root !== (el(r.endContainer) && el(r.endContainer).closest("[data-ann]"))) { annBar.classList.remove("open"); return; }
+  const off = (node, o) => { const x = document.createRange(); x.selectNodeContents(root); x.setEnd(node, o); return x.toString().length; };
+  const txt = r.toString();
+  const s = off(r.startContainer, r.startOffset) + (txt.length - txt.trimStart().length);
+  let e = off(r.endContainer, r.endOffset) - (txt.length - txt.trimEnd().length);
+  const all = (() => { const x = document.createRange(); x.selectNodeContents(root); return x.toString(); })(), wd = /[\w'’.%-]/;
+  let s2 = s; while (s2 > 0 && wd.test(all[s2 - 1]) && wd.test(all[s2])) s2--;          // snap to whole words
+  while (e < all.length && wd.test(all[e]) && e > 0 && wd.test(all[e - 1])) e++;
+  while (e > s2 && /[.,;:]/.test(all[e - 1])) e--;
+  if (e <= s2) { annBar.classList.remove("open"); return; }
+  ANN.sel = { key: root.dataset.ann, s: s2, e };
+  const rc = r.getBoundingClientRect();
+  annBar.classList.add("open");
+  const bw = annBar.offsetWidth;
+  annBar.style.left = Math.max(8, Math.min(window.scrollX + rc.left + rc.width / 2 - bw / 2, window.scrollX + document.documentElement.clientWidth - bw - 8)) + "px";
+  annBar.style.top = (window.scrollY + rc.bottom + 10) + "px";
+}
+let annT = null;
+document.addEventListener("selectionchange", () => { clearTimeout(annT); annT = setTimeout(annCheckSel, 250); });
+document.addEventListener("mouseup", () => setTimeout(annCheckSel, 0));
+function annAdd(c, withNote) {
+  if (!ANN.sel) return;
+  const { key, s, e } = ANN.sel;
+  let ns = s, ne = e, note = "";
+  const keep = [];
+  for (const h of ANN.data.hl[key] || []) {   // a new highlight swallows any it overlaps (keeping their note)
+    if (h.e > ns && h.s < ne) { ns = Math.min(ns, h.s); ne = Math.max(ne, h.e); if (h.n && !note) note = h.n; }
+    else keep.push(h);
+  }
+  keep.push({ s: ns, e: ne, c, n: note });
+  ANN.data.hl[key] = keep; annSave();
+  window.getSelection().removeAllRanges(); annBar.classList.remove("open");
+  const root = annRoot(key); if (root) annApply(root);
+  if (withNote) annOpen(key, keep.length - 1);
+}
+// --- click a highlight: color, note, remove ---
+const annPop = document.createElement("div"); annPop.id = "annpop"; document.body.appendChild(annPop);
+function annOpen(key, i) {
+  const h = (ANN.data.hl[key] || [])[i]; if (!h) return;
+  annPop.innerHTML = `<div class="ah"><b>Highlight & note</b><button data-x aria-label="Close">×</button></div>
+    <div class="sws">${Object.entries(HLC).map(([c, col]) => `<button class="sw ${h.c === c ? "on" : ""}" data-c="${c}" style="background:${col}" aria-label="Color"></button>`).join("")}</div>
+    <textarea placeholder="Type a note to yourself…">${esc(h.n || "")}</textarea>
+    <div class="aa"><button class="del" data-del>🗑 Remove</button><button class="ok" data-x>Done</button></div>`;
+  const m = app.querySelector(`mark.hl[data-k="${CSS.escape(key)}"][data-i="${i}"]`);
+  annPop.classList.add("open");
+  if (m) { const rc = m.getBoundingClientRect(), pw = annPop.offsetWidth;
+    annPop.style.left = Math.max(8, Math.min(window.scrollX + rc.left, window.scrollX + document.documentElement.clientWidth - pw - 8)) + "px";
+    annPop.style.top = (window.scrollY + rc.bottom + 8) + "px"; }
+  const redraw = () => { const root = annRoot(key); if (root) annApply(root); };
+  const ta = annPop.querySelector("textarea");
+  ta.oninput = () => { h.n = ta.value.slice(0, 1000); annSave(); redraw(); };
+  annPop.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { h.c = b.dataset.c; annSave(); redraw(); annOpen(key, i); });
+  annPop.querySelector("[data-del]").onclick = () => { ANN.data.hl[key].splice(i, 1); annSave(); redraw(); annPop.classList.remove("open"); };
+  annPop.querySelectorAll("[data-x]").forEach(b => b.onclick = () => annPop.classList.remove("open"));
+  if (!m || !h.n) ta.focus({ preventScroll: true });
+}
+app.addEventListener("click", e => {
+  const m = e.target.closest("mark.hl");
+  if (m && window.getSelection().isCollapsed) { e.preventDefault(); annOpen(m.dataset.k, +m.dataset.i); }
+});
+document.addEventListener("mousedown", e => { if (annPop.classList.contains("open") && !annPop.contains(e.target) && !e.target.closest("mark.hl")) annPop.classList.remove("open"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") annHide(); });
 // ---------------- Desmos ----------------
 const calc = document.getElementById("calc");
 function calcClose() { calc.classList.remove("open"); document.body.classList.remove("calcopen"); document.getElementById("calcbtn").classList.remove("on"); }
