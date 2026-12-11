@@ -61,6 +61,16 @@
   .cell small{color:var(--muted);font-size:.75rem}
   .s-hi b{color:var(--good)} .s-mid b{color:#B36B00} .s-lo b{color:var(--bad)} .s-none b{color:#A9B6C2}
   .tag{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--orange-lt);color:#B34A00;margin-left:4px}
+  .tmc{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .tmcode{font-size:1.6rem;font-weight:800;letter-spacing:4px;color:var(--blue-dk);background:var(--blue-lt);border-radius:10px;padding:2px 12px}
+  .tmst{display:inline-block;font-size:.8rem;font-weight:700;border-radius:99px;padding:2px 9px;white-space:nowrap}
+  .tmst.ns{background:#EEF1F4;color:var(--muted)} .tmst.act{background:var(--blue-lt);color:var(--blue-dk)}
+  .tmst.pau{background:#FDECEC;color:#C62828;animation:tmblink 1.2s infinite} .tmst.sub{background:#E8F5E9;color:#2E7D32}
+  @keyframes tmblink{50%{opacity:.55}}
+  .tmbar{height:8px;background:#EEF1F4;border-radius:99px;overflow:hidden;min-width:90px} .tmbar i{display:block;height:100%;background:var(--blue)}
+  tr.tmpaused td{background:#FFF6F6}
+  .tmdist{display:flex;gap:4px;flex-wrap:wrap} .tmdist span{border:1.5px solid var(--line);border-radius:8px;padding:1px 8px;font-size:.85rem;cursor:pointer;background:#fff}
+  .tmdist span.key{border-color:#2E7D32;background:#E8F5E9;color:#2E7D32;font-weight:800}
   .pa{margin-top:16px;background:#FFF7F0;border:1.5px solid #F8C9A3;border-radius:12px;padding:14px 16px}
   .tag.ext{background:#F1ECFA;color:#5B3A99} .tag.behind{background:#FDECEC;color:#C62828} .tag.sec{background:var(--blue-lt);color:var(--blue-dk)} .tag.sp{background:#F1ECFA;color:#5B3A99}
   .pin{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:2px;font-size:1.05rem}
@@ -234,7 +244,7 @@ const scoreCls = (v, started) => !started ? "s-none" : v >= 80 ? "s-hi" : v >= 6
 // ---------------- LAYOUT ----------------
 function render() {
   if (S.sec !== "all" && !S.data.sections.some(x => x.id === S.sec)) S.sec = "all";
-  const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"],["corr","Test corrections"]];
+  const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"],["corr","Test corrections"],["tests","Tests"]];
   nav.innerHTML = tabs.map(([k,l]) => `<button class="${S.tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
   hright.innerHTML = `<button class="hbtn" id="present" title="Go over questions in class: pen, laser, reveal answers">🎬 Present</button><button class="hbtn" id="preview">👁 Preview as student</button>`
     + `<button class="hbtn ghost" id="acctmenu" aria-haspopup="true">👤 ${esc(S.data.me ? S.data.me.name : "Account")} ▾</button>`
@@ -253,8 +263,9 @@ function render() {
   };
   document.getElementById("resettest").onclick = resetTest;
   document.getElementById("acct").onclick = account;
-  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
-  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr })[S.tab]();
+  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; clearInterval(S.tmTimer); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
+  clearInterval(S.tmTimer);
+  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests })[S.tab]();
 }
 
 // Change your display name (what students see) or your password
@@ -1529,6 +1540,169 @@ async function renderEmailSetup() {
 
 // ---------------- START ----------------
 S.pw ? refresh() : showLogin();
+
+// ---------------- TESTS (Test mode: secure quizzes & tests) ----------------
+async function renderTests() {
+  if (!S.tm) app.innerHTML = `<h1>Tests</h1><div class="card mutedtxt">Loading…</div>`;
+  { try { S.tm = await rpc("tm_teacher_tests", { p_password: S.pw }); }
+    catch (e) { app.innerHTML = `<h1>Tests</h1><div class="card"><b>Tests aren't set up yet.</b> <span class="mutedtxt">${esc(e.message)}</span></div>`; return; } }
+  if (!S.tm.length) { app.innerHTML = `<h1>Tests</h1><div class="card mutedtxt">No tests yet.</div>`; return; }
+  const t = S.tm.find(x => x.id === S.tmT) || S.tm[0]; S.tmT = t.id;
+  if (!S.tmSub) S.tmSub = "live";
+  if (!S.tmSec || !t.windows.some(w => w.section === S.tmSec)) S.tmSec = (t.windows.find(w => w.is_open) || t.windows[0] || {}).section;
+  app.innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Tests</h1>
+      <p class="sub">Students take tests at <b>…/test.html</b> in full screen. Leaving full screen or switching tabs pauses their test until you unlock it. Scores stay hidden until you release them.</p></div>
+      <div class="row">${S.tm.length > 1 ? `<select id="tmpick">${S.tm.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
+        <button class="btn alt" id="tmprev">👁 Try it as your test student</button></div></div>
+    <div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><div><b style="font-size:1.1rem">${esc(t.title)}</b>
+      <span class="mutedtxt">· ${t.questions} questions · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}</span></div>
+      <div class="seg">${[["live","🔴 Live"],["results","📊 Results"],["settings","⚙️ Settings"]].map(([k, l]) => `<button data-sub="${k}" class="${S.tmSub === k ? "on" : ""}">${l}</button>`).join("")}</div></div></div>
+    <div id="tmbody"></div>`;
+  const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; renderTests(); };
+  app.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { S.tmSub = b.dataset.sub; clearInterval(S.tmTimer); renderTests(); });
+  document.getElementById("tmprev").onclick = async () => {
+    try { const r = await rpc("aps_teacher_preview", { p_password: S.pw, p_reset: false }); localStorage.setItem("aps_token", r.token); window.open("test.html", "_blank"); }
+    catch (e) { alertBox(e.message); } };
+  ({ live: tmLive, results: tmResults, settings: tmSettings })[S.tmSub](t);
+}
+const fmtN = x => (Math.round(Number(x) * 100) / 100).toString();
+async function tmReloadTests() { try { S.tm = await rpc("tm_teacher_tests", { p_password: S.pw }); } catch (e) { alertBox(e.message); } }
+async function tmWin(t, sec, action, value) {
+  try { await rpc("tm_teacher_window", { p_password: S.pw, p_test: t.id, p_section: sec, p_action: action, p_value: value ?? null }); await tmReloadTests(); renderTests(); }
+  catch (e) { alertBox(e.message); }
+}
+
+// ---- Live: open/close a class, unlock code, and every student's status
+function tmLive(t) {
+  const w = t.windows.find(x => x.section === S.tmSec) || {};
+  document.getElementById("tmbody").innerHTML = `
+    <div class="card rtools"><div class="rrow" style="margin-top:0"><span class="rlab">Class</span><div class="chips">
+      ${t.windows.map(x => `<button class="chip ${x.section === S.tmSec ? "on" : ""}" data-tsec="${esc(x.section)}">${esc(x.label)} ${x.is_open ? "🟢" : ""} <span>${x.submitted}/${x.students}</span></button>`).join("")}
+      <button class="chip ${S.tmSec === "all" ? "on" : ""}" data-tsec="all">All classes</button></div></div></div>
+    ${S.tmSec === "all" ? "" : `<div class="card"><div class="tmc">
+      ${w.is_open ? `<span class="tmst act" style="font-size:.95rem">🟢 Open for ${esc(w.label)}</span><button class="btn alt" data-w="close">Close (no new starts)</button>
+          <button class="btn warn" data-w="end_all">End test &amp; submit everyone</button>`
+        : `<span class="tmst ns" style="font-size:.95rem">Closed for ${esc(w.label)}</span><button class="btn" data-w="open">▶ Open test for ${esc(w.label)}</button>`}
+      <span style="margin-left:auto" class="mutedtxt">Unlock code</span><span class="tmcode">${esc(w.code || "----")}</span><button class="btn alt sm" data-w="new_code" title="Make a new code">↻</button>
+      <label class="mutedtxt">Minutes <input type="number" id="tmmin" min="1" max="300" value="${w.minutes || ""}" placeholder="${t.minutes}" style="width:70px"></label>
+    </div><p class="mutedtxt" style="margin:8px 0 0">Students in ${esc(w.label)} see the test once it's open. When a student's test pauses, click <b>Unlock</b> below, or walk over and type the unlock code on their screen.</p></div>`}
+    <div class="card" style="padding:0"><div class="row" style="justify-content:space-between;padding:12px 16px"><b id="tmcount">Loading…</b><span class="mutedtxt" id="tmupd"></span></div>
+      <div style="overflow:auto"><table class="t" id="tmtable"></table></div></div>`;
+  app.querySelectorAll("[data-tsec]").forEach(b => b.onclick = () => { S.tmSec = b.dataset.tsec; renderTests(); });
+  app.querySelectorAll("[data-w]").forEach(b => b.onclick = () => {
+    if (b.dataset.w === "end_all" && !confirm(`End the test for ${w.label}? Everyone still working is submitted right now.`)) return;
+    tmWin(t, S.tmSec, b.dataset.w); });
+  const mi = document.getElementById("tmmin"); if (mi) mi.onchange = () => tmWin(t, S.tmSec, "minutes", mi.value);
+  const tbl = document.getElementById("tmtable");
+  tbl.onclick = async e => { const b = e.target.closest("[data-a]"); if (!b) return;
+    const act = b.dataset.a; let val = null;
+    if (act === "add_time") { val = prompt("Add how many minutes?", "5"); if (val === null) return; }
+    if (act === "reopen") { val = prompt("Reopen and give this student how many minutes?", "10"); if (val === null) return; }
+    if (act === "reset" && !confirm("Erase this student's attempt so they can start over? Their answers are deleted.")) return;
+    if (act === "submit" && !confirm("Submit this student's test now?")) return;
+    try { await rpc("tm_teacher_attempt", { p_password: S.pw, p_attempt: +b.dataset.id, p_action: act, p_value: val }); tmPoll(t); }
+    catch (err) { alertBox(err.message); } };
+  tmPoll(t);
+  clearInterval(S.tmTimer); S.tmTimer = setInterval(() => { if (S.tab === "tests" && S.tmSub === "live" && document.visibilityState === "visible") tmPoll(t); }, 4000);
+}
+async function tmPoll(t) {
+  let d; try { d = await rpc("tm_teacher_live", { p_password: S.pw, p_test: t.id, p_section: S.tmSec }); } catch (e) { return; }
+  const tbl = document.getElementById("tmtable"); if (!tbl) return;
+  const now = new Date(d.now), skew = now - new Date();
+  const left = x => { const ms = new Date(x.deadline) - now; if (ms <= 0) return "0:00"; const m = Math.floor(ms / 60000); return m + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"); };
+  const ago = iso => { const s = Math.round((now - new Date(iso)) / 1000); return s < 60 ? s + "s" : Math.round(s / 60) + "m"; };
+  const label = { exit_fullscreen: "left full screen", hidden: "switched tabs", unlock: "unlocked", start: "started", submit: "submitted", auto_submit: "auto-submitted", add_time: "time added", reopen: "reopened", bad_code: "wrong unlock code", print: "tried to print" };
+  const order = { paused: 0, active: 1, not_started: 2, submitted: 3 };
+  const rows = d.students.slice().sort((a, b) => order[a.status] - order[b.status] || a.last.localeCompare(b.last));
+  const c = s => rows.filter(x => x.status === s).length;
+  document.getElementById("tmcount").innerHTML = `${c("submitted")} submitted · ${c("active")} working · ${c("paused") ? `<span style="color:#C62828">${c("paused")} paused</span> · ` : ""}${c("not_started")} not started`;
+  document.getElementById("tmupd").textContent = "Live · updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  tbl.innerHTML = `<thead><tr><th>Student</th>${S.tmSec === "all" ? "<th>Sec</th>" : ""}<th>Status</th><th>Progress</th><th>Time left</th><th>Flags</th><th></th></tr></thead><tbody>${rows.map(x => {
+    const st = { not_started: `<span class="tmst ns">Not started</span>`, active: `<span class="tmst act">Working</span>`,
+      paused: `<span class="tmst pau">⏸ Paused ${x.paused_at ? ago(x.paused_at) : ""}</span>`, submitted: `<span class="tmst sub">✓ Submitted${x.auto ? " (auto)" : ""}</span>` }[x.status];
+    const ev = (x.events || []).filter(e => !["start"].includes(e.kind));
+    const flags = x.pauses ? `<span title="${esc(ev.map(e => new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "  " + (label[e.kind] || e.kind)).join("\n"))}" style="cursor:help">⚠️ left ${x.pauses}×</span>` : "";
+    return `<tr class="${x.status === "paused" ? "tmpaused" : ""}"><td><b>${esc(x.last)}</b>, ${esc(x.first)}${x.is_test ? " <span class='mutedtxt'>(test)</span>" : ""}</td>
+      ${S.tmSec === "all" ? `<td><span class="tag sec">${esc(SL(x.section))}</span></td>` : ""}
+      <td>${st}</td>
+      <td>${x.attempt ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><div class="tmbar"><i style="width:${Math.round(100 * x.answered / Math.max(1, x.total))}%"></i></div><small>${x.answered}/${x.total}</small></div>` : ""}</td>
+      <td>${x.status === "active" || x.status === "paused" ? left(x) + (x.extra_min ? ` <small class="mutedtxt">(+${x.extra_min})</small>` : "") : ""}</td>
+      <td>${flags}</td>
+      <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">
+        ${x.status === "paused" ? `<button class="btn sm" data-a="unlock" data-id="${x.attempt}">🔓 Unlock</button>` : ""}
+        ${x.status === "active" || x.status === "paused" ? `<button class="btn alt sm" data-a="add_time" data-id="${x.attempt}">+ time</button><button class="btn alt sm" data-a="submit" data-id="${x.attempt}">Submit</button>` : ""}
+        ${x.status === "submitted" ? `<button class="btn alt sm" data-a="reopen" data-id="${x.attempt}">Reopen</button>` : ""}
+        ${x.attempt ? `<button class="btn warn sm" data-a="reset" data-id="${x.attempt}" title="Erase this attempt">Reset</button>` : ""}
+      </div></td></tr>`; }).join("") || `<tr><td colspan="7" class="mutedtxt" style="padding:16px">No students in this class.</td></tr>`}</tbody>`;
+}
+
+// ---- Results: release, scores, and how each question went (key can be changed; grades update)
+async function tmResults(t) {
+  const body = document.getElementById("tmbody"); body.innerHTML = `<div class="card mutedtxt">Loading…</div>`;
+  let d; try { d = await rpc("tm_teacher_results", { p_password: S.pw, p_test: t.id }); } catch (e) { body.innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  if (!S.tmRsec) S.tmRsec = "all";
+  const subs = d.attempts.filter(a => a.status === "submitted" && !a.is_test && (S.tmRsec === "all" || a.section === S.tmRsec));
+  const avg = subs.length ? subs.reduce((p, a) => p + a.score / a.possible, 0) / subs.length * 100 : null;
+  const qs = d.questions.filter(q => q.version === "A");
+  body.innerHTML = `
+    <div class="card"><h2 style="margin-top:0">Release scores</h2>
+      <p class="mutedtxt" style="margin-top:-4px">Students see only their score (out of ${fmtN(t.possible)}) on the test page after you release it for their class.</p>
+      <div class="row">${t.windows.map(w => `<div class="row" style="gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px">
+        <b>${esc(w.label)}</b> <span class="mutedtxt">${w.submitted} submitted</span>
+        ${w.released ? `<span class="tmst sub">Released</span><button class="btn alt sm" data-rel="unrelease" data-s="${esc(w.section)}">Hide</button>`
+          : `<button class="btn sm" data-rel="release" data-s="${esc(w.section)}" ${w.submitted ? "" : "disabled"}>Release</button>`}</div>`).join("")}</div></div>
+    <div class="card rtools"><div class="rrow" style="margin-top:0"><span class="rlab">Class</span><div class="chips">
+      <button class="chip ${S.tmRsec === "all" ? "on" : ""}" data-rsec="all">All</button>
+      ${t.windows.map(w => `<button class="chip ${S.tmRsec === w.section ? "on" : ""}" data-rsec="${esc(w.section)}">${esc(w.label)}</button>`).join("")}</div>
+      <span style="margin-left:auto"><b>${subs.length}</b> submitted${avg != null ? ` · average <b>${r1(avg)}%</b>` : ""}</span>
+      <button class="btn alt sm" id="tmcsv" ${subs.length ? "" : "disabled"}>⬇ Scores for Canvas (CSV)</button></div></div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0;margin:0">Questions</h2>
+      <p class="mutedtxt" style="padding:0 16px">Green is the key. Click a different letter to change the key; every score updates right away.</p>
+      <div style="overflow:auto"><table class="t"><thead><tr><th>#</th><th>Question</th><th>% right</th><th>Answers chosen</th></tr></thead><tbody>
+      ${qs.map((q, k) => { const n = subs.length, cnt = {}; let right = 0;
+        subs.forEach(a => { const v = a.answers[q.id]; cnt[v ?? "—"] = (cnt[v ?? "—"] || 0) + 1; if (q.kind === "mc" && v === q.answer.id) right++; });
+        const pct = n ? Math.round(100 * right / n) : null;
+        const txt = (q.prompt || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        return `<tr><td><b>${k + 1}</b></td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
+          <td><b style="color:${pct == null ? "inherit" : pct < 50 ? "#C62828" : pct < 75 ? "#B34A00" : "#2E7D32"}">${pct == null ? "—" : pct + "%"}</b></td>
+          <td>${q.kind === "mc" ? `<div class="tmdist">${q.choices.map(c => `<span class="${c.id === q.answer.id ? "key" : ""}" data-key="${esc(c.id)}" data-q="${esc(q.id)}" title="${esc(c.html.replace(/<[^>]+>/g, ""))}">${esc(c.id)} ${cnt[c.id] || 0}</span>`).join("")}${cnt["—"] ? `<span class="mutedtxt">blank ${cnt["—"]}</span>` : ""}</div>` : ""}</td></tr>`; }).join("")}
+      </tbody></table></div></div>
+    <div class="card" style="padding:0"><h2 style="padding:14px 16px 0;margin:0">Scores</h2><div style="overflow:auto"><table class="t">
+      <thead><tr><th>Student</th><th>Sec</th><th>Score</th><th>%</th><th>Submitted</th><th>Left full screen</th></tr></thead><tbody>
+      ${subs.map(a => `<tr><td><b>${esc(a.last)}</b>, ${esc(a.first)}</td><td><span class="tag sec">${esc(SL(a.section))}</span></td><td><b>${fmtN(a.score)}</b> / ${fmtN(a.possible)}</td>
+        <td>${r1(100 * a.score / a.possible)}%</td><td>${fmtDT(a.submitted_at)}${a.auto ? " <span class='mutedtxt'>(auto)</span>" : ""}</td><td>${a.pauses ? "⚠️ " + a.pauses + "×" : ""}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="mutedtxt" style="padding:16px">No submitted tests yet.</td></tr>`}</tbody></table></div></div>`;
+  body.querySelectorAll("[data-rel]").forEach(b => b.onclick = () => {
+    if (b.dataset.rel === "release" && !confirm("Release scores to this class? Students will see their score on the test page.")) return;
+    tmWin(t, b.dataset.s, b.dataset.rel); });
+  body.querySelectorAll("[data-rsec]").forEach(b => b.onclick = () => { S.tmRsec = b.dataset.rsec; tmResults(t); });
+  body.querySelectorAll("[data-key]").forEach(b => b.onclick = async () => {
+    const q = qs.find(x => x.id === b.dataset.q); if (q.answer.id === b.dataset.key) return;
+    if (!confirm(`Change the key for this question to ${b.dataset.key}? Every student's score updates.`)) return;
+    try { await rpc("tm_teacher_key", { p_password: S.pw, p_q: q.id, p_answer: { id: b.dataset.key } }); tmResults(t); } catch (e) { alertBox(e.message); } });
+  document.getElementById("tmcsv").onclick = () => {
+    const rows = [["Student", "Section", "Score", "Possible"], ...subs.map(a => [a.canvas_name || `${a.first} ${a.last}`, SL(a.section), fmtN(a.score), fmtN(a.possible)])];
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const el = document.createElement("a"); el.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    el.download = `${t.title.replace(/[^\w ]+/g, "")} scores.csv`; el.click(); };
+}
+
+// ---- Settings
+function tmSettings(t) {
+  document.getElementById("tmbody").innerHTML = `<div class="card" style="max-width:560px">
+    <label style="display:block;margin-bottom:10px"><b>Title</b><br><input id="st_title" type="text" value="${esc(t.title)}" style="width:100%"></label>
+    <label style="display:block;margin-bottom:10px"><b>Time limit (minutes)</b><br><input id="st_min" type="number" min="1" max="300" value="${t.minutes}" style="width:100px"> <span class="mutedtxt">A class can have its own time on the Live tab.</span></label>
+    ${[["allow_back", "Students can go back to earlier questions"], ["calculator", "Desmos calculator available"], ["shuffle_questions", "Shuffle question order for each student (questions that share a table or graph stay together)"], ["shuffle_choices", "Shuffle answer-choice order for each student"]]
+      .map(([k, l]) => `<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="st_${k}" ${t[k] ? "checked" : ""}> ${l}</label>`).join("")}
+    <p class="mutedtxt">Changes apply to students who start after you save. Anyone already in the test keeps their order and time.</p>
+    <button class="btn" id="st_save">Save settings</button></div>`;
+  document.getElementById("st_save").onclick = async () => {
+    const v = id => document.getElementById(id);
+    try { await rpc("tm_teacher_settings", { p_password: S.pw, p_test: t.id, p_settings: { title: v("st_title").value, minutes: +v("st_min").value,
+      allow_back: v("st_allow_back").checked, calculator: v("st_calculator").checked, shuffle_questions: v("st_shuffle_questions").checked, shuffle_choices: v("st_shuffle_choices").checked } });
+      await tmReloadTests(); alertBox("Settings saved.", true); renderTests(); } catch (e) { alertBox(e.message); } };
+}
 </script>
 </body>
 </html>

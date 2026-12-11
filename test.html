@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tests · Mr. Crouch</title>
+<style>
+  :root{
+    --blue:#4B9CD3; --blue-dk:#1F6FA8; --blue-lt:#EAF4FB; --orange:#F56600; --orange-lt:#FFF1E6;
+    --ink:#1B2733; --muted:#5B6B7A; --line:#DCE6EE; --bg:#F5F8FB; --good:#2E7D32; --good-lt:#E8F5E9; --bad:#C62828;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;line-height:1.5}
+  button,input{font:inherit}
+  button{cursor:pointer}
+  header{background:var(--blue);color:#fff;border-bottom:4px solid var(--orange);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:20}
+  header .brand{font-weight:800}
+  header .sp{flex:1}
+  .timer{font-variant-numeric:tabular-nums;font-weight:800;background:rgba(255,255,255,.18);border-radius:8px;padding:4px 12px;font-size:1.05rem}
+  .timer.low{background:#fff;color:var(--bad)}
+  .hb{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:8px;padding:5px 11px;font-weight:700}
+  .hb.on{background:#fff;color:var(--blue-dk)}
+  .save{font-size:.8rem;opacity:.9}
+  main{max-width:880px;margin:0 auto;padding:22px 18px 120px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:0 0 16px}
+  h1{font-size:1.5rem;margin:0 0 6px} h2{font-size:1.15rem;margin:0 0 8px}
+  .muted{color:var(--muted)}
+  .btn{background:var(--blue-dk);color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:700}
+  .btn.alt{background:#fff;color:var(--blue-dk);border:1.5px solid var(--blue)}
+  .btn.go{background:var(--orange)}
+  .btn:disabled{opacity:.45;cursor:default}
+  .rules{margin:10px 0 14px;padding-left:20px} .rules li{margin:5px 0}
+  .pill{display:inline-block;font-size:.78rem;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--blue-lt);color:var(--blue-dk)}
+  .pill.done{background:var(--good-lt);color:var(--good)}
+  .score{font-size:1.6rem;font-weight:800;color:var(--blue-dk)}
+  /* question */
+  .qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px}
+  .qnum{font-weight:800;color:var(--blue-dk)}
+  .flag{background:#fff;border:1.5px solid #C9D7E2;border-radius:8px;padding:4px 10px;font-weight:700;color:var(--muted);font-size:.88rem}
+  .flag.on{border-color:var(--orange);color:#B34A00;background:var(--orange-lt)}
+  .context{background:#F7FAFC;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .context p{margin:0 0 8px} .context p:last-child{margin:0}
+  .prompt{margin-bottom:12px}
+  table.grid{border-collapse:collapse;background:#fff;margin:8px 0;font-size:.95rem}
+  table.grid th,table.grid td{border:1px solid #B9C9D6;padding:6px 12px;text-align:center}
+  table.grid th{background:var(--blue-lt)}
+  img.fig{display:block;max-width:100%;height:auto;margin:10px 0;border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px}
+  .choices{display:grid;gap:8px}
+  .choice{display:flex;gap:12px;align-items:flex-start;text-align:left;background:#fff;border:1.5px solid #C9D7E2;border-radius:12px;padding:10px 14px;width:100%;color:var(--ink)}
+  .choice:hover{border-color:var(--blue)}
+  .choice .lt{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #9FB3C4;display:grid;place-items:center;font-weight:800;font-size:.9rem;color:var(--muted)}
+  .choice.sel{border-color:var(--blue-dk);background:var(--blue-lt)}
+  .choice.sel .lt{background:var(--blue-dk);border-color:var(--blue-dk);color:#fff}
+  .num{font-size:1.1rem;padding:8px 10px;border:1.5px solid #C9D7E2;border-radius:10px;width:200px}
+  .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:15}
+  .nav .mid{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:62%}
+  .dot{width:30px;height:30px;border-radius:8px;border:1.5px solid #C9D7E2;background:#fff;font-size:.78rem;font-weight:700;color:var(--muted);position:relative}
+  .dot.ans{background:var(--blue-lt);border-color:var(--blue);color:var(--blue-dk)}
+  .dot.cur{outline:3px solid var(--orange);outline-offset:1px}
+  .dot.flg::after{content:"";position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:50%;background:var(--orange)}
+  .dot:disabled{opacity:.4}
+  .review .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;margin:12px 0}
+  .review .rgrid button{height:48px;border-radius:10px;border:1.5px solid #C9D7E2;background:#fff;font-weight:800;color:var(--muted);position:relative}
+  .review .rgrid button.ans{background:var(--blue-lt);border-color:var(--blue);color:var(--blue-dk)}
+  .review .rgrid button.flg::after{content:"";position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--orange)}
+  /* lock screen */
+  #lock{position:fixed;inset:0;z-index:50;background:#1B2733;color:#fff;display:none;align-items:center;justify-content:center;padding:20px;text-align:center}
+  #lock.on{display:flex}
+  #lock .box{max-width:520px}
+  #lock h2{font-size:1.6rem;margin:0 0 10px}
+  #lock input{width:150px;text-align:center;font-size:1.4rem;letter-spacing:6px;padding:8px;border-radius:10px;border:none;margin:10px 0}
+  #lock .err{color:#FFB4B4;font-weight:700;min-height:1.5em}
+  #calc{position:fixed;right:0;top:0;bottom:0;width:min(440px,48vw);z-index:30;background:#fff;border-left:2px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.12);display:none;flex-direction:column}
+  #calc.open{display:flex}
+  #calc .bar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--blue-lt);font-weight:700}
+  #calc iframe{flex:1;border:0;width:100%}
+  body.calcopen main,body.calcopen .nav{margin-right:min(440px,48vw)}
+  .modal{position:fixed;inset:0;background:rgba(27,39,51,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
+  .modal .card{max-width:480px;width:100%}
+  .err{color:var(--bad);font-weight:600}
+  .center{text-align:center;padding:40px 10px}
+  @media (max-width:640px){ .nav .mid{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">📝 Tests</span>
+  <span id="hname" class="muted" style="color:#EAF4FB"></span>
+  <span class="sp"></span>
+  <span class="save" id="save"></span>
+  <button class="hb" id="calcbtn" style="display:none">📈 Desmos</button>
+  <span class="timer" id="timer" style="display:none"></span>
+</header>
+<main id="app"><div class="center muted">Loading…</div></main>
+<div id="navbar"></div>
+<div id="lock"><div class="box">
+  <div style="font-size:3rem">⏸</div>
+  <h2>Your test is paused</h2>
+  <p id="lockwhy">You left full screen or switched to another tab. Your answers are saved.</p>
+  <p><b>Raise your hand.</b> Your teacher will unlock your test, or type the unlock code here:</p>
+  <input id="code" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Unlock code"><br>
+  <button class="btn go" id="unlockbtn">Unlock</button>
+  <div class="err" id="lockerr"></div>
+  <p class="muted" style="color:#C9D7E2;font-size:.9rem">The timer keeps running while your test is paused.</p>
+</div></div>
+<aside id="calc"><div class="bar"><span>📈 Desmos (AP version)</span><button class="btn alt" id="calcx" style="padding:4px 10px">Close</button></div></aside>
+
+<script>
+const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
+const SUPABASE_KEY = "sb_publishable_VElC8kqy_TL2yWPz7O33iQ_vQQaifXQ";
+const DESMOS_URL = "https://www.desmos.com/testing/cb-sat-ap/graphing";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ls = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+async function rpc(fn, args) {
+  let r; try { r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) }); }
+  catch (e) { const x = new Error("OFFLINE"); x.offline = true; throw x; }
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((d && (d.message || d.error)) || "Something went wrong (" + r.status + ").");
+  return d;
+}
+const app = document.getElementById("app");
+const T = { token: ls.get("aps_token"), test: null, st: null, i: 0, skew: 0, flags: {}, pending: {}, timerH: null, pollH: null, warned: {} };
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const goFull = () => { const el = document.documentElement; return (el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : Promise.reject()); };
+
+// ---------------- home: which tests can I take? ----------------
+async function home() {
+  stopTimers(); document.getElementById("timer").style.display = "none"; document.getElementById("calcbtn").style.display = "none";
+  document.getElementById("navbar").innerHTML = ""; document.getElementById("save").textContent = "";
+  if (!T.token) return needLogin();
+  let d; try { d = await rpc("tm_student_home", { p_token: T.token }); }
+  catch (e) { if (/SESSION_EXPIRED/.test(e.message)) return needLogin(); app.innerHTML = `<div class="card err">${esc(e.offline ? "Can't reach the server. Check your Wi-Fi and refresh." : e.message)}</div>`; return; }
+  document.getElementById("hname").textContent = d.name + (d.is_test ? " (test student)" : "");
+  app.innerHTML = `<h1>Tests & quizzes</h1>` + (d.tests.length ? d.tests.map(t => {
+    if (t.status === "submitted") return `<div class="card"><h2>${esc(t.title)}</h2>${t.released
+      ? `<div class="score">${fmt(t.score)} / ${fmt(t.possible)}</div><div class="muted">Your score has been released.</div>`
+      : `<span class="pill done">Submitted ✓</span><p class="muted" style="margin:8px 0 0">Your score will show here once Mr. Crouch releases it.</p>`}</div>`;
+    const resume = t.status === "active" || t.status === "paused";
+    return `<div class="card"><h2>${esc(t.title)}</h2>
+      ${t.open || resume ? `<ul class="rules">
+        <li><b>${t.minutes} minutes.</b> The timer starts when you click ${resume ? "Resume" : "Start"} and keeps running until you submit.</li>
+        <li>The test runs in <b>full screen</b>. If you leave full screen or switch tabs, your test <b>pauses</b> until your teacher unlocks it.</li>
+        <li>Your answers save as you go. You won't see your score until Mr. Crouch releases it.</li></ul>
+        <button class="btn go" data-start="${esc(t.id)}">${resume ? "Resume test" : "Start test"} →</button>`
+      : `<p class="muted">This test isn't open for your class right now.</p>`}</div>`;
+  }).join("") : `<div class="card muted">No tests are open for your class right now. When your teacher opens one, refresh this page.</div>`);
+  app.querySelectorAll("[data-start]").forEach(b => b.onclick = () => begin(b.dataset.start));
+}
+const fmt = x => (Math.round(+x * 100) / 100).toString();
+function needLogin() {
+  app.innerHTML = `<div class="card center"><h1>Log in first</h1><p class="muted">Tests use your homework login. Log in on the homework site, then come back here.</p>
+    <a class="btn" href="index.html?next=test.html" style="text-decoration:none;display:inline-block">Go to the homework login →</a></div>`;
+}
+
+// ---------------- start / resume ----------------
+async function begin(id) {
+  try { await goFull(); } catch (e) {}
+  if (!fsOn()) { app.insertAdjacentHTML("afterbegin", `<div class="card err">Your Chromebook didn't allow full screen. Click Start again.</div>`); return; }
+  T.test = id; T.flags = JSON.parse(ls.get("tm_flags_" + id) || "{}"); T.pending = JSON.parse(ls.get("tm_pending_" + id) || "{}"); T.ending = false; T.submitting = false; T.warned = {};
+  try { load(await rpc("tm_start", { p_token: T.token, p_test: id })); }
+  catch (e) { if (document.exitFullscreen && fsOn()) document.exitFullscreen().catch(() => {}); app.insertAdjacentHTML("afterbegin", `<div class="card err">${esc(e.message)}</div>`); }
+}
+function load(st) {
+  T.st = st; T.skew = new Date(st.now) - new Date();
+  if (st.status === "submitted") return submittedScreen();
+  if (T.i >= st.questions.length) T.i = 0;
+  document.getElementById("calcbtn").style.display = st.calculator ? "" : "none";
+  document.getElementById("timer").style.display = "";
+  Object.assign(T.st.answers, T.pending);           // answers typed while offline
+  render(); startTimers(); flush();
+  setLock(st.status === "paused");
+}
+
+// ---------------- question screen ----------------
+const letters = "ABCDEFGH";
+function render() {
+  const st = T.st, qs = st.questions;
+  if (T.i === qs.length) return reviewScreen();
+  const q = qs[T.i], v = st.answers[q.id];
+  const prevCtx = T.i > 0 && qs[T.i - 1].grp && qs[T.i - 1].grp === q.grp;
+  app.innerHTML = `<div class="card">
+    <div class="qhead"><span class="qnum">Question ${T.i + 1} of ${qs.length}</span>
+      <button class="flag ${T.flags[q.id] ? "on" : ""}" id="flag">${T.flags[q.id] ? "🚩 Marked for review" : "🏳️ Mark for review"}</button></div>
+    ${q.context ? `<div class="context">${q.context}</div>` : ""}
+    <div class="prompt">${q.prompt}</div>
+    ${q.kind === "mc" ? `<div class="choices">${q.choices.map((c, k) => `<button class="choice ${v === c.id ? "sel" : ""}" data-c="${esc(c.id)}"><span class="lt">${letters[k]}</span><span>${c.html}</span></button>`).join("")}</div>`
+      : `<input class="num" id="num" inputmode="decimal" autocomplete="off" value="${esc(v ?? "")}"> ${esc(q.suffix || "")}`}
+  </div>`;
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => answer(q.id, v === b.dataset.c ? null : b.dataset.c));
+  const n = document.getElementById("num"); if (n) n.oninput = () => answer(q.id, n.value.trim() || null, true);
+  document.getElementById("flag").onclick = () => { T.flags[q.id] = !T.flags[q.id]; ls.set("tm_flags_" + T.test, JSON.stringify(T.flags)); render(); };
+  navbar();
+  window.scrollTo(0, 0);
+}
+function navbar() {
+  const st = T.st, qs = st.questions, onReview = T.i === qs.length;
+  document.getElementById("navbar").innerHTML = `<div class="nav">
+    <button class="btn alt" id="prev" ${T.i === 0 || !st.allow_back ? "disabled" : ""}>← Back</button>
+    <div class="mid">${qs.map((q, k) => `<button class="dot ${st.answers[q.id] != null ? "ans" : ""} ${k === T.i ? "cur" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back && k < T.i ? "disabled" : ""}>${k + 1}</button>`).join("")}</div>
+    ${onReview ? `<button class="btn go" id="sub">Submit test</button>` : `<button class="btn" id="next">${T.i === qs.length - 1 ? "Review →" : "Next →"}</button>`}
+  </div>`;
+  const go = k => { T.i = k; render(); };
+  const p = document.getElementById("prev"); if (p) p.onclick = () => go(T.i - 1);
+  const nx = document.getElementById("next"); if (nx) nx.onclick = () => go(T.i + 1);
+  const sb = document.getElementById("sub"); if (sb) sb.onclick = confirmSubmit;
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(+b.dataset.go));
+}
+function reviewScreen() {
+  const st = T.st, qs = st.questions, blank = qs.filter(q => st.answers[q.id] == null).length, flagged = qs.filter(q => T.flags[q.id]).length;
+  app.innerHTML = `<div class="card review"><h1>Check your work</h1>
+    <p>${qs.length - blank} of ${qs.length} answered.${blank ? ` <b class="err">${blank} unanswered.</b>` : ""}${flagged ? ` ${flagged} marked for review 🚩.` : ""}</p>
+    <div class="rgrid">${qs.map((q, k) => `<button class="${st.answers[q.id] != null ? "ans" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back ? "disabled" : ""}>${k + 1}</button>`).join("")}</div>
+    <p class="muted">Click a number to go back to it. When you're finished, click <b>Submit test</b>. You can't change answers after you submit.</p></div>`;
+  app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { T.i = +b.dataset.go; render(); });
+  navbar();
+}
+
+// ---------------- saving answers (retries if the Wi-Fi drops) ----------------
+let saveT = null;
+function answer(qid, val, typing) {
+  if (val == null) delete T.st.answers[qid]; else T.st.answers[qid] = val;
+  T.pending[qid] = val; ls.set("tm_pending_" + T.test, JSON.stringify(T.pending));
+  if (!typing) render(); else navbar();
+  clearTimeout(saveT); saveT = setTimeout(flush, typing ? 600 : 0);
+}
+async function flush() {
+  const ids = Object.keys(T.pending); if (!ids.length) return;
+  const s = document.getElementById("save"); s.textContent = "Saving…";
+  for (const qid of ids) {
+    const val = T.pending[qid];
+    try { await rpc("tm_answer", { p_token: T.token, p_test: T.test, p_q: qid, p_value: val }); if (T.pending[qid] === val) delete T.pending[qid]; }
+    catch (e) {
+      if (e.offline) { s.textContent = "⚠️ Offline: answers will save when Wi-Fi is back"; setTimeout(flush, 4000); return; }
+      if (/PAUSED/.test(e.message)) { setLock(true); return; }
+      if (/SUBMITTED/.test(e.message)) return refresh();
+      s.textContent = "⚠️ " + e.message; return;
+    }
+  }
+  ls.set("tm_pending_" + T.test, JSON.stringify(T.pending));
+  s.textContent = "All answers saved ✓";
+}
+
+// ---------------- timer + keeping in sync with the teacher ----------------
+function startTimers() {
+  stopTimers();
+  T.timerH = setInterval(tick, 500); tick();
+  T.pollH = setInterval(refresh, 15000);
+}
+function stopTimers() { clearInterval(T.timerH); clearInterval(T.pollH); clearInterval(T.lockH); }
+function tick() {
+  const left = Math.max(0, new Date(T.st.deadline) - (Date.now() + T.skew)), el = document.getElementById("timer");
+  const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+  el.textContent = `⏱ ${m}:${String(s).padStart(2, "0")}`; el.classList.toggle("low", left < 5 * 60000);
+  if (left < 5 * 60000 && !T.warned[5] && left > 60000) { T.warned[5] = 1; toastMsg("5 minutes left"); }
+  if (left < 60000 && !T.warned[1] && left > 0) { T.warned[1] = 1; toastMsg("1 minute left. Your answers save automatically."); }
+  if (left <= 0 && !T.ending) { T.ending = true; flush().finally(() => rpc("tm_submit", { p_token: T.token, p_test: T.test }).catch(() => {}).finally(() => setTimeout(refresh, 1500))); }
+}
+async function refresh() {
+  let st; try { st = await rpc("tm_state", { p_token: T.token, p_test: T.test }); } catch (e) { return; }
+  T.st = Object.assign(st, { answers: Object.assign({}, st.answers || {}, ...Object.keys(T.pending).map(k => ({ [k]: T.pending[k] }))) });
+  T.skew = new Date(st.now) - new Date();
+  if (st.status === "submitted") return submittedScreen();
+  setLock(st.status === "paused");
+}
+function toastMsg(m) { const d = document.createElement("div"); d.className = "modal"; d.style.background = "transparent"; d.style.pointerEvents = "none";
+  d.innerHTML = `<div class="card" style="background:#1B2733;color:#fff;max-width:420px;text-align:center;font-weight:700">${esc(m)}</div>`; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+
+// ---------------- leaving full screen or the tab pauses the test ----------------
+function setLock(on) {
+  const L = document.getElementById("lock"), was = L.classList.contains("on");
+  L.classList.toggle("on", on);
+  if (on && !was) { document.getElementById("code").value = ""; document.getElementById("lockerr").textContent = "";
+    clearInterval(T.lockH); T.lockH = setInterval(refresh, 3000); }
+  if (!on && was) { clearInterval(T.lockH); resumePrompt(); }
+}
+function resumePrompt() {   // full screen needs a click, so show one button
+  if (fsOn()) return;
+  const d = document.createElement("div"); d.className = "modal";
+  d.innerHTML = `<div class="card center"><h2>✅ Unlocked</h2><p>Click below to go back to full screen and keep working.</p><button class="btn go" id="refs">Return to my test</button></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#refs").onclick = async () => { try { await goFull(); } catch (e) {} if (fsOn()) d.remove(); };
+}
+async function leaving(kind, detail) {
+  if (!T.st || T.st.status !== "active" || T.ending || T.submitting) return;
+  T.st.status = "paused"; setLock(true);
+  try { const r = await rpc("tm_event", { p_token: T.token, p_test: T.test, p_kind: kind, p_detail: detail }); if (r.status !== "paused") setLock(false); }
+  catch (e) { if (e.offline) { const q = JSON.parse(ls.get("tm_events_q") || "[]"); q.push([T.test, kind, detail]); ls.set("tm_events_q", JSON.stringify(q)); } }
+}
+document.addEventListener("fullscreenchange", () => { if (!fsOn()) leaving("exit_fullscreen", "left full screen"); });
+document.addEventListener("webkitfullscreenchange", () => { if (!fsOn()) leaving("exit_fullscreen", "left full screen"); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leaving("hidden", "switched tabs or windows"); });
+["copy", "cut", "paste"].forEach(k => document.addEventListener(k, e => { if (T.st && T.st.status === "active" && !e.target.closest("input")) { e.preventDefault(); } }));
+document.addEventListener("contextmenu", e => { if (T.st && T.st.status !== "submitted") e.preventDefault(); });
+window.addEventListener("beforeprint", () => { if (T.st && T.st.status === "active") rpc("tm_event", { p_token: T.token, p_test: T.test, p_kind: "print", p_detail: "" }).catch(() => {}); });
+window.addEventListener("beforeunload", e => { if (T.st && T.st.status !== "submitted" && !T.submitting) { e.preventDefault(); e.returnValue = ""; } });
+document.getElementById("unlockbtn").onclick = async () => {
+  const c = document.getElementById("code").value.trim(), err = document.getElementById("lockerr");
+  try { const r = await rpc("tm_unlock", { p_token: T.token, p_test: T.test, p_code: c });
+    if (r.error) { err.textContent = r.error; return; }
+    err.textContent = ""; await goFull().catch(() => {}); refresh(); }
+  catch (e) { err.textContent = e.offline ? "No Wi-Fi. Try again in a moment." : e.message; }
+};
+document.getElementById("code").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("unlockbtn").click(); });
+
+// ---------------- submit ----------------
+function confirmSubmit() {
+  const blank = T.st.questions.filter(q => T.st.answers[q.id] == null).length;
+  const d = document.createElement("div"); d.className = "modal";
+  d.innerHTML = `<div class="card"><h2>Submit your test?</h2>
+    <p>${blank ? `<b class="err">You have ${blank} unanswered question${blank === 1 ? "" : "s"}.</b> ` : ""}You won't be able to change your answers after you submit.</p>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn alt" id="no">Keep working</button><button class="btn go" id="yes">Submit</button></div></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#no").onclick = () => d.remove();
+  d.querySelector("#yes").onclick = async () => {
+    d.querySelector("#yes").disabled = true; T.submitting = true;
+    await flush();
+    if (Object.keys(T.pending).length) { T.submitting = false; d.remove(); return toastMsg("Some answers haven't saved yet. Check your Wi-Fi, then submit again."); }
+    try { await rpc("tm_submit", { p_token: T.token, p_test: T.test }); d.remove(); submittedScreen(); }
+    catch (e) { T.submitting = false; d.remove(); if (/PAUSED/.test(e.message)) setLock(true); else toastMsg(e.message); }
+  };
+}
+function submittedScreen() {
+  stopTimers(); T.st = Object.assign(T.st || {}, { status: "submitted" }); T.submitting = true;
+  setLock(false); document.querySelectorAll(".modal").forEach(m => m.remove());
+  document.getElementById("navbar").innerHTML = ""; document.getElementById("timer").style.display = "none"; document.getElementById("save").textContent = "";
+  calcClose(); document.getElementById("calcbtn").style.display = "none";
+  if (fsOn() && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  app.innerHTML = `<div class="card center"><div style="font-size:3rem">✅</div><h1>Submitted</h1>
+    <p>Your answers are in. Your score will show on this page once Mr. Crouch releases it.</p>
+    <button class="btn alt" id="back">Done</button></div>`;
+  document.getElementById("back").onclick = () => { T.submitting = false; T.st = null; home(); };
+}
+
+// ---------------- Desmos ----------------
+const calc = document.getElementById("calc");
+function calcClose() { calc.classList.remove("open"); document.body.classList.remove("calcopen"); document.getElementById("calcbtn").classList.remove("on"); }
+document.getElementById("calcbtn").onclick = () => {
+  if (!calc.querySelector("iframe")) { const f = document.createElement("iframe"); f.src = DESMOS_URL; f.title = "Desmos calculator"; calc.appendChild(f); }
+  const open = !calc.classList.contains("open"); calc.classList.toggle("open", open); document.body.classList.toggle("calcopen", open); document.getElementById("calcbtn").classList.toggle("on", open);
+};
+document.getElementById("calcx").onclick = calcClose;
+
+// queued pause events from a Wi-Fi drop get reported once we're back
+window.addEventListener("online", () => { const q = JSON.parse(ls.get("tm_events_q") || "[]"); ls.set("tm_events_q", "[]");
+  q.forEach(([t, k, dt]) => rpc("tm_event", { p_token: T.token, p_test: t, p_kind: k, p_detail: dt + " (while offline)" }).catch(() => {})); flush(); });
+home();
+</script>
+</body>
+</html>

@@ -407,7 +407,7 @@ function showPin(id, name, section) {
       try {
         const r = await rpc("aps_login", { p_student_id: id, p_pin: pin });
         state.token = r.token; store.set(TOKEN_KEY, r.token); document.onkeydown = null;
-        if (new URLSearchParams(location.search).get("next") === "corrections.html") { location.href = "corrections.html"; return; }
+        { const nx = new URLSearchParams(location.search).get("next"); if (nx === "corrections.html" || nx === "test.html") { location.href = nx; return; } }
         showList();
       } catch (e) {
         if (e.message === "__handled") return;
