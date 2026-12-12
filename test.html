@@ -399,7 +399,7 @@ async function flush() {
       if (e.offline) { s.textContent = "⚠️ Offline: answers will save when Wi-Fi is back"; setTimeout(flush, 4000); return; }
       if (/PAUSED/.test(e.message)) { setLock(true); return; }
       if (/SUBMITTED/.test(e.message)) return refresh();
-      if (/SECTION_CLOSED/.test(e.message)) { delete T.pending[qid]; continue; }
+      if (/SECTION_CLOSED|REMOVED/.test(e.message)) { delete T.pending[qid]; continue; }
       s.textContent = "⚠️ " + e.message; return;
     }
   }
@@ -426,10 +426,18 @@ function tick() {
 async function refresh() {
   let st; try { st = await rpc("tm_state", { p_token: T.token, p_test: T.test }); } catch (e) { return; }
   const moved = T.st && st.status !== "submitted" && (T.st.part || 1) !== (st.part || 1);
+  const ids = x => (x && x.questions || []).map(q => q.id).join(","), curId = T.st && T.st.questions && T.st.questions[T.i] ? T.st.questions[T.i].id : null, oldLen = T.st && T.st.questions ? T.st.questions.length : 0;
+  const changed = !moved && T.st && st.status !== "submitted" && ids(T.st) !== ids(st);     // teacher removed or restored a question
   T.st = Object.assign(st, { answers: Object.assign({}, st.answers || {}, ...Object.keys(T.pending).map(k => ({ [k]: T.pending[k] }))) });
   T.skew = new Date(st.now) - new Date();
   if (st.status === "submitted") return submittedScreen();
   if (moved) { (st.questions || []).forEach(q => { if (q.kind === "frq") frqIds.add(q.id); }); T.i = 0; render(); toastMsg(`You're now in ${sectName()}.`); }
+  else if (changed) {
+    (st.questions || []).forEach(q => { if (q.kind === "frq") frqIds.add(q.id); });
+    const onReview = T.i >= oldLen, k = st.questions.findIndex(q => q.id === curId);
+    T.i = onReview ? st.questions.length : k >= 0 ? k : Math.min(T.i, st.questions.length);
+    render(); toastMsg("Your teacher updated the test's questions.");
+  }
   setLock(st.status === "paused");
 }
 function toastMsg(m) { const d = document.createElement("div"); d.className = "modal"; d.style.background = "transparent"; d.style.pointerEvents = "none";

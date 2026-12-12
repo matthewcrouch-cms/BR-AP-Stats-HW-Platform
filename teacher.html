@@ -89,6 +89,22 @@
   .tmq ol{margin:8px 0 0;padding-left:0;list-style:none} .tmq li{display:flex;gap:8px;padding:4px 8px;border-radius:8px;margin:2px 0}
   .tmq li b{min-width:18px} .tmq li.key{background:#E8F5E9;color:#1B5E20;font-weight:600}
   @media (max-width:900px){ .tmqgrid{grid-template-columns:1fr} }
+  /* question editing */
+  .tmq .vh{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .tmq .vh .qact{margin-left:auto;display:flex;gap:4px}
+  .tmq.rm{opacity:.6;border-style:dashed;background:#FAFAFA}
+  .tmq .rmtag{background:#FDECEC;color:#B71C1C;border-radius:99px;padding:1px 9px;font-size:.75rem;font-weight:800}
+  .tmq .edtag{background:#FFF1E6;color:#B34A00;border-radius:99px;padding:1px 9px;font-size:.72rem;font-weight:800}
+  .tmq.editing{border:2px solid var(--blue);box-shadow:0 0 0 4px var(--blue-lt)}
+  .tmq [contenteditable]{border:1.5px dashed #9CC3E0;border-radius:8px;padding:6px 8px;outline:none;min-height:1.6em;background:#fff}
+  .tmq [contenteditable]:focus{border-style:solid;border-color:var(--blue-dk);background:#FBFDFF}
+  .tmq .edl{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin:10px 0 3px}
+  .tmq .edch{display:flex;gap:8px;align-items:flex-start;margin:4px 0}
+  .tmq .edch label{display:flex;gap:4px;align-items:center;font-weight:800;min-width:42px;padding-top:6px;cursor:pointer}
+  .tmq .edch [contenteditable]{flex:1}
+  .tmq .edrub{display:flex;gap:6px;align-items:center;margin:4px 0}
+  .tmq .edrub input[type=text]{flex:1} .tmq .edrub input[type=number]{width:62px}
+  .tmq .edfoot{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
   /* FRQ grading */
   .gpart{display:flex;gap:6px 18px;flex-wrap:wrap}
   .gfrq{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
@@ -1686,14 +1702,14 @@ async function renderTests() {
   if (!S.tmSec || !t.windows.some(w => w.section === S.tmSec)) S.tmSec = (t.windows.find(w => w.is_open) || t.windows[0] || {}).section;
   app.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:12px"><div><h1 style="margin-bottom:2px">${esc(t.title)}</h1>
-      <span class="mutedtxt">${t.frq ? `${t.questions - t.frq} multiple choice + ${t.frq} free-response parts` : `${t.questions} questions`} · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}
+      <span class="mutedtxt">${t.frq ? `${t.questions - t.frq} multiple choice + ${t.frq} free-response parts` : `${t.questions} questions`}${t.removed ? ` (${t.removed} removed)` : ""} · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}
         <span title="Students take tests at …/test.html in full screen. Leaving full screen or switching tabs pauses their test until you unlock it. Scores stay hidden until you release them." style="cursor:help"> · ⓘ how it works</span></span></div>
       <button class="btn alt" id="tmprev">👁 Try it as your test student</button></div>
     <div id="tmbody"></div>`;
   document.getElementById("tmprev").onclick = async () => {
     try { const r = await rpc("aps_teacher_preview", { p_password: S.pw, p_reset: false }); localStorage.setItem("aps_token", r.token); window.open("test.html", "_blank"); }
     catch (e) { alertBox(e.message); } };
-  ({ live: tmLive, results: tmResults, grade: tmGrade, questions: tmQuestions, settings: tmSettings })[S.tmSub](t);
+  return ({ live: tmLive, results: tmResults, grade: tmGrade, questions: tmQuestions, settings: tmSettings })[S.tmSub](t);
 }
 const fmtN = x => (Math.round(Number(x) * 100) / 100).toString();
 async function tmReloadTests() { try { S.tm = await rpc("tm_teacher_tests", { p_password: S.pw }); } catch (e) { alertBox(e.message); } }
@@ -1785,9 +1801,9 @@ async function tmResults(t) {
   const qs = d.questions.slice().sort((p, q) => p.sort - q.sort || p.version.localeCompare(q.version));
   const multi = new Set(qs.map(q => q.version)).size > 1;
   const frqs = qs.filter(q => q.kind === "frq"), hasF = frqs.length > 0;
-  const mcOf = a => qs.filter(q => q.kind !== "frq" && (a.qids || []).includes(q.id));
+  const mcOf = a => qs.filter(q => q.kind !== "frq" && !q.removed && (a.qids || []).includes(q.id));
   const mcPts = a => mcOf(a).reduce((p, q) => p + (q.kind === "mc" && a.answers[q.id] === q.answer.id ? +q.points : 0), 0);
-  const fGot = a => frqs.filter(q => (a.qids || []).includes(q.id));
+  const fGot = a => frqs.filter(q => !q.removed && (a.qids || []).includes(q.id));
   const fConf = a => fGot(a).reduce((p, q) => p + (a.grades[q.id] ? +a.grades[q.id].points : 0), 0);
   const fEst = a => fGot(a).reduce((p, q) => p + (a.grades[q.id] ? +a.grades[q.id].points : frqSuggest(q, a.answers[q.id]).pts), 0);
   const pendSec = sec => d.attempts.filter(a => a.status === "submitted" && !a.is_test && a.section === sec).reduce((p, a) => p + (a.pending || 0), 0);
@@ -1813,7 +1829,7 @@ async function tmResults(t) {
         if (q.kind === "frq") { const g = got.filter(a => a.grades[q.id]); pct = g.length ? Math.round(100 * g.reduce((p, a) => p + +a.grades[q.id].points, 0) / (g.length * q.points)) : null;
           cnt.g = g.length; }
         const txt = (q.prompt || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-        return `<tr><td style="white-space:nowrap"><b>${esc(q.label || q.sort)}</b>${multi && (q.kind !== "frq" || frqs.some(x => x.label === q.label && x.version !== q.version)) ? ` <span class="tag sec">${esc(q.version)}</span>` : ""}${n ? `<div class="mutedtxt" style="font-size:.75rem">${n} took it</div>` : ""}</td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
+        return `<tr style="${q.removed ? "opacity:.5" : ""}"><td style="white-space:nowrap"><b>${esc(q.label || q.sort)}</b>${q.removed ? ` <span class="tag" style="background:#FDECEC;color:#B71C1C">removed</span>` : ""}${multi && (q.kind !== "frq" || frqs.some(x => x.label === q.label && x.version !== q.version)) ? ` <span class="tag sec">${esc(q.version)}</span>` : ""}${n ? `<div class="mutedtxt" style="font-size:.75rem">${n} took it</div>` : ""}</td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
           <td><b style="color:${pct == null ? "inherit" : pct < 50 ? "#C62828" : pct < 75 ? "#B34A00" : "#2E7D32"}">${pct == null ? "—" : pct + "%"}</b></td>
           <td>${q.kind === "mc" ? `<div class="tmdist">${q.choices.map(c => `<span class="${c.id === q.answer.id ? "key" : ""}" data-key="${esc(c.id)}" data-q="${esc(q.id)}" title="${esc(c.html.replace(/<[^>]+>/g, ""))}">${esc(c.id)} ${cnt[c.id] || 0}</span>`).join("")}${cnt["—"] ? `<span class="mutedtxt">blank ${cnt["—"]}</span>` : ""}</div>` : q.kind === "frq" ? `<span class="mutedtxt">${cnt.g}/${n} graded · avg of graded, out of ${fmtN(q.points)} pts</span>` : ""}</td></tr>`; }).join("")}
       </tbody></table></div></div>
@@ -1880,7 +1896,7 @@ async function tmGrade(t) {
 }
 function tmGradeDraw(t) {
   const d = S.tmGd, body = document.getElementById("tmbody"); if (!body) return;
-  const frqs = d.questions.filter(q => q.kind === "frq").sort((a, b) => a.sort - b.sort || a.version.localeCompare(b.version));
+  const frqs = d.questions.filter(q => q.kind === "frq" && !q.removed).sort((a, b) => a.sort - b.sort || a.version.localeCompare(b.version));
   if (!frqs.length) { body.innerHTML = `<div class="card mutedtxt">This test has no free-response questions.</div>`; return; }
   const parts = [...new Set(frqs.map(q => q.label))];
   if (!S.tmGq || !parts.includes(S.tmGq)) S.tmGq = parts[0];
@@ -1988,27 +2004,98 @@ function tmGradeDraw(t) {
   });
 }
 
-// ---- Questions: every slot with its versions side by side, key highlighted (teacher review before test day)
+// ---- Questions: every slot with its versions side by side, key highlighted. Edit wording, points, rubric lines; remove (throw out) questions.
 async function tmQuestions(t) {
   const body = document.getElementById("tmbody"); body.innerHTML = `<div class="card mutedtxt">Loading…</div>`;
   let d; try { d = await rpc("tm_teacher_results", { p_password: S.pw, p_test: t.id }); } catch (e) { body.innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
-  const vers = [...new Set(d.questions.map(q => q.version))].sort();
-  const slots = [...new Set(d.questions.map(q => q.sort))].sort((a, b) => a - b);
-  const frqCard = q => `<div class="tmq"><div class="vh">Version ${esc(q.version)} · ${fmtN(q.points)} pts</div>
-      ${q.context && !d.questions.some(x => x.grp === q.grp && x.version === q.version && x.sort < q.sort) ? `<div class="ctx">${q.context}</div>` : ""}<div>${q.prompt}</div>
+  S.tmQd = d; tmQuestionsDraw(t);
+}
+function tmQuestionsDraw(t) {
+  const d = S.tmQd, body = document.getElementById("tmbody"); if (!body) return;
+  const Q = d.questions, vers = [...new Set(Q.map(q => q.version))].sort();
+  const slots = [...new Set(Q.map(q => q.sort))].sort((a, b) => a - b);
+  const took = q => d.attempts.filter(a => (a.qids || []).includes(q.id)).length;
+  const firstInGrp = q => !Q.some(x => x.grp && x.grp === q.grp && x.version === q.version && x.sort < q.sort && x.context === q.context);
+  const head = q => `<div class="vh">Version ${esc(q.version)} · ${fmtN(q.points)} pt${+q.points === 1 ? "" : "s"}
+      ${q.removed ? `<span class="rmtag">Removed</span>` : q.edited_at ? `<span class="edtag" title="Edited ${esc(new Date(q.edited_at).toLocaleString())}">edited</span>` : ""}
+      <span class="qact">${q.removed ? `<button class="btn alt sm" data-qrestore="${esc(q.id)}">↩ Restore</button>`
+        : `<button class="btn alt sm" data-qedit="${esc(q.id)}">✏️ Edit</button><button class="btn warn sm" data-qrm="${esc(q.id)}">🚫 Remove</button>`}</span></div>`;
+  const frqCard = q => `<div class="tmq ${q.removed ? "rm" : ""}" data-card="${esc(q.id)}">${head(q)}
+      ${q.context && firstInGrp(q) ? `<div class="ctx">${q.context}</div>` : ""}<div>${q.prompt}</div>
       <p style="margin:8px 0 2px"><b>Answer boxes:</b> ${((q.spec || {}).fields || []).map(f => esc(f.label || (f.type === "table" ? "table " + (f.head || []).join(" ") : f.id))).join(" · ")}</p>
       <b>Rubric</b><ol>${((q.answer || {}).elements || []).map(e => `<li class="key"><b>${fmtN(e.pts)}</b><span>${esc(e.label)}</span></li>`).join("")}</ol></div>`;
-  const card = q => q ? `<div class="tmq"><div class="vh">Version ${esc(q.version)}</div>
+  const card = q => q ? `<div class="tmq ${q.removed ? "rm" : ""}" data-card="${esc(q.id)}">${head(q)}
       ${q.context ? `<div class="ctx">${q.context}</div>` : ""}<div>${q.prompt}</div>
       ${q.kind === "mc" ? `<ol>${q.choices.map(c => `<li class="${c.id === (q.answer || {}).id ? "key" : ""}"><b>${esc(c.id)}</b><span>${c.html}</span>${c.id === (q.answer || {}).id ? " ✓" : ""}</li>`).join("")}</ol>`
         : `<p><b>Answer:</b> ${esc(JSON.stringify(q.answer))}</p>`}</div>` : `<div class="tmq mutedtxt">No version here.</div>`;
-  body.innerHTML = `<div class="card"><p style="margin:0">${vers.length > 1
+  const slotRm = list => { const live = list.filter(q => !q.removed); return list.length > 1 && live.length > 1 ? `<button class="btn warn sm" data-qrmall="${esc(live.map(q => q.id).join(","))}">🚫 Remove all versions</button>` : ""; };
+  const nRm = Q.filter(q => q.removed).length;
+  body.innerHTML = `<div class="card"><p style="margin:0 0 6px">${vers.length > 1
       ? `Each question slot has a Version ${vers.join(" and ")}. With <b>Mixed</b> (Live tab), each student gets a random version of every slot, and questions that share a table or setup switch together. Students see choices in shuffled order; letters here are the key's letters.`
-      : "These are the questions students see, with the key highlighted. Students see choices in shuffled order."}
-      To change a key, use the Results tab.</p></div>
-    ${slots.map(n => { const fv = d.questions.filter(q => q.sort === n && q.kind === "frq").sort((a, b) => a.version.localeCompare(b.version));
-      return fv.length ? `<div class="card"><h2 style="margin-top:0">Free Response ${esc(fv[0].label)}</h2><div class="tmqgrid" style="--nv:${fv.length}">${fv.map(frqCard).join("")}</div></div>` : `<div class="card"><h2 style="margin-top:0">Question ${n}</h2>
-      <div class="tmqgrid" style="--nv:${vers.length}">${vers.map(v => card(d.questions.find(q => q.sort === n && q.version === v))).join("")}</div></div>`; }).join("")}`;
+      : "These are the questions students see, with the key highlighted. Students see choices in shuffled order."}</p>
+      <p style="margin:0" class="mutedtxt"><b>✏️ Edit</b> to fix wording, choices, the key, points, or FRQ rubric lines. <b>🚫 Remove</b> throws a question out: students stop seeing it, it no longer counts toward anyone's score or the points possible, and answers are kept so you can restore it.
+      Students already in the test see an edit the next time they open that question.${nRm ? ` <b>${nRm} removed.</b>` : ""}</p></div>
+    ${slots.map(n => { const fv = Q.filter(q => q.sort === n && q.kind === "frq").sort((a, b) => a.version.localeCompare(b.version));
+      if (fv.length) return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 10px">Free Response ${esc(fv[0].label)}</h2>${slotRm(fv)}</div><div class="tmqgrid" style="--nv:${fv.length}">${fv.map(frqCard).join("")}</div></div>`;
+      const mv = vers.map(v => Q.find(q => q.sort === n && q.version === v));
+      return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 10px">Question ${n}</h2>${slotRm(mv.filter(Boolean))}</div>
+      <div class="tmqgrid" style="--nv:${vers.length}">${mv.map(card).join("")}</div></div>`; }).join("")}`;
+  const edit = async (id, changes) => { await rpc("tm_teacher_edit", { p_password: S.pw, p_q: id, p_changes: JSON.stringify(changes) }); };
+  const reload = async () => { const y = window.scrollY; await renderTests(); window.scrollTo(0, y); };     // also refreshes the test's question count and points
+  const rmMsg = list => { const n = list.reduce((p, q) => p + took(q), 0);
+    return `Remove ${list.length > 1 ? "all versions of " : ""}${list[0].kind === "frq" ? "Free Response " + list[0].label : "Question " + list[0].sort}${list.length === 1 && vers.length > 1 ? ` (Version ${list[0].version})` : ""} from the test?\n\n`
+      + `Students won't see it${n ? `, and it won't count for the ${n} student${n === 1 ? "" : "s"} who already got it` : ""}. Their answers are kept, and you can restore it anytime.`; };
+  body.querySelectorAll("[data-qrm]").forEach(b => b.onclick = async () => { const q = Q.find(x => x.id === b.dataset.qrm);
+    if (!confirm(rmMsg([q]))) return; try { await edit(q.id, { removed: true }); await reload(); } catch (e) { alertBox(e.message); } });
+  body.querySelectorAll("[data-qrmall]").forEach(b => b.onclick = async () => { const list = b.dataset.qrmall.split(",").map(id => Q.find(x => x.id === id));
+    if (!confirm(rmMsg(list))) return; try { for (const q of list) await edit(q.id, { removed: true }); await reload(); } catch (e) { alertBox(e.message); } });
+  body.querySelectorAll("[data-qrestore]").forEach(b => b.onclick = async () => { try { await edit(b.dataset.qrestore, { removed: false }); await reload(); } catch (e) { alertBox(e.message); } });
+  body.querySelectorAll("[data-qedit]").forEach(b => b.onclick = () => tmEditCard(t, Q.find(x => x.id === b.dataset.qedit), Q, edit, reload));
+}
+// Turn one question card into an editor (click-and-type; pictures and tables stay in place)
+function tmEditCard(t, q, Q, edit, reload) {
+  const el = document.querySelector(`[data-card="${CSS.escape(q.id)}"]`); if (!el) return;
+  const shares = q.context ? Q.filter(x => x.id !== q.id && x.version === q.version && x.context === q.context && (x.grp || x.id) === (q.grp || q.id)) : [];
+  const els = ((q.answer || {}).elements || []);
+  el.classList.add("editing");
+  el.innerHTML = `<div class="vh">Editing Version ${esc(q.version)}${q.kind === "frq" ? ` · Free Response ${esc(q.label)}` : ` · Question ${q.sort}`}</div>
+    ${q.context ? `<div class="edl">Shared setup${shares.length ? ` <span style="text-transform:none;font-weight:600">(also used by ${shares.length} other question${shares.length === 1 ? "" : "s"}; editing it changes all of them)</span>` : ""}</div>
+      <div contenteditable="true" class="ctx" id="ed_ctx">${q.context}</div>` : ""}
+    <div class="edl">Question</div><div contenteditable="true" id="ed_prompt">${q.prompt}</div>
+    ${q.kind === "mc" ? `<div class="edl">Choices <span style="text-transform:none;font-weight:600">(select the correct answer)</span></div>
+      ${q.choices.map(c => `<div class="edch"><label><input type="radio" name="ed_key" value="${esc(c.id)}" ${c.id === (q.answer || {}).id ? "checked" : ""}> ${esc(c.id)}</label><div contenteditable="true" data-edc="${esc(c.id)}">${c.html}</div></div>`).join("")}
+      <div class="edl">Points</div><input type="number" id="ed_pts" min="0.5" max="50" step="0.5" value="${fmtN(q.points)}" style="width:80px">`
+    : q.kind === "frq" ? `<div class="edl">Rubric lines <span style="text-transform:none;font-weight:600">(points for the part = their total; the auto-check behind each line stays the same)</span></div>
+      ${els.map(e => `<div class="edrub"><input type="number" min="0" max="20" step="0.5" data-erp="${esc(e.id)}" value="${fmtN(e.pts)}" aria-label="Points"><input type="text" maxlength="300" data-erl="${esc(e.id)}" value="${esc(e.label)}" aria-label="Rubric line"></div>`).join("")}`
+    : `<div class="edl">Points</div><input type="number" id="ed_pts" min="0.5" max="50" step="0.5" value="${fmtN(q.points)}" style="width:80px">`}
+    <div class="edfoot"><button class="btn" id="ed_save">Save changes</button><button class="btn alt" id="ed_cancel">Cancel</button>
+      <span class="mutedtxt" style="font-size:.82rem">Tip: paste plain text; drag a picture out by mistake? Cancel undoes everything.</span></div>`;
+  el.querySelectorAll("[contenteditable]").forEach(ce => ce.addEventListener("paste", e => { e.preventDefault(); document.execCommand("insertText", false, (e.clipboardData || window.clipboardData).getData("text/plain")); }));
+  el.querySelector("#ed_prompt").focus();
+  el.querySelector("#ed_cancel").onclick = () => tmQuestionsDraw(t);
+  el.querySelector("#ed_save").onclick = async () => {
+    const ch = {}, clean = h => h.replace(/<br\s*\/?>\s*$/i, "").trim();
+    const pr = clean(el.querySelector("#ed_prompt").innerHTML); if (pr !== q.prompt) ch.prompt = pr;
+    const cx = el.querySelector("#ed_ctx"); if (cx && clean(cx.innerHTML) !== q.context) ch.context = clean(cx.innerHTML);
+    if (q.kind === "mc") {
+      const cs = q.choices.map(c => ({ id: c.id, html: clean(el.querySelector(`[data-edc="${CSS.escape(c.id)}"]`).innerHTML) }));
+      if (cs.some((c, k) => c.html !== q.choices[k].html)) ch.choices = cs;
+    }
+    if (q.kind === "frq") {
+      const ne = els.map(e => ({ id: e.id, label: el.querySelector(`[data-erl="${CSS.escape(e.id)}"]`).value.trim(), pts: +el.querySelector(`[data-erp="${CSS.escape(e.id)}"]`).value }));
+      if (ne.some(e => isNaN(e.pts) || e.pts < 0)) return alertBox("Rubric points must be 0 or more.");
+      if (ne.some((e, k) => e.label !== els[k].label || e.pts !== +els[k].pts)) ch.elements = ne;
+    } else { const p = +el.querySelector("#ed_pts").value; if (!(p > 0)) return alertBox("Points must be more than 0."); if (p !== +q.points) ch.points = p; }
+    const key = q.kind === "mc" ? (el.querySelector("[name=ed_key]:checked") || {}).value : null;
+    const keyChanged = key && key !== (q.answer || {}).id;
+    if (!Object.keys(ch).length && !keyChanged) return tmQuestionsDraw(t);
+    if ((keyChanged || ch.points || ch.elements) && !confirm("Scores for students who already took this question will update to match. Continue?")) return;
+    const b = el.querySelector("#ed_save"); b.disabled = true; b.textContent = "Saving…";
+    try { if (Object.keys(ch).length) await edit(q.id, ch);
+          if (keyChanged) await rpc("tm_teacher_key", { p_password: S.pw, p_q: q.id, p_answer: { id: key } });
+          await reload(); alertBox("Saved.", true); }
+    catch (e) { b.disabled = false; b.textContent = "Save changes"; alertBox(e.message); }
+  };
 }
 
 // ---- Settings
