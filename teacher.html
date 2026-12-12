@@ -28,11 +28,19 @@
   .hmenu button:hover{background:var(--bg)}
   .hmenu button small{display:block;font-weight:400;color:var(--muted);font-size:.82rem}
   .hmenu hr{border:none;border-top:1px solid var(--line);margin:5px 4px}
-  nav{background:#fff;border-bottom:1px solid var(--line);padding:0 16px;display:flex;gap:2px;overflow-x:auto;position:sticky;top:0;z-index:40}
+  /* two-level navigation: sections (Homework / Tests / Class setup), then that section's pages */
+  nav{position:sticky;top:0;z-index:40;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(27,39,51,.03)}
   nav:empty{display:none}
-  nav button{background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);padding:11px 14px 9px;font-weight:700;white-space:nowrap}
-  nav button:hover{color:var(--blue-dk)}
-  nav button.on{color:var(--blue-dk);border-bottom-color:var(--orange)}
+  .navtop{display:flex;gap:6px;padding:8px 16px 0;overflow-x:auto}
+  .navtop button{background:transparent;border:none;border-radius:10px 10px 0 0;color:var(--muted);padding:9px 18px 10px;font-weight:800;font-size:1rem;white-space:nowrap}
+  .navtop button:hover{color:var(--blue-dk);background:#F3F7FA}
+  .navtop button.on{color:var(--blue-dk);background:var(--bg);box-shadow:inset 0 3px 0 var(--orange)}
+  .navsub{display:flex;gap:2px;align-items:center;background:var(--bg);border-top:1px solid var(--line);padding:0 16px;overflow-x:auto;min-height:42px}
+  .navsub button{background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);padding:10px 12px 8px;font-weight:700;font-size:.92rem;white-space:nowrap}
+  .navsub button:hover{color:var(--blue-dk)}
+  .navsub button.on{color:var(--blue-dk);border-bottom-color:var(--orange)}
+  .navsub .nsep{width:1px;height:22px;background:#C9D7E2;margin:0 8px;flex:none}
+  .navsub select{margin-right:8px;font-weight:700;max-width:260px}
   main{max-width:1280px;margin:0 auto;padding:22px 16px 80px}
   h1{font-size:1.35rem;margin:0 0 4px} h2{font-size:1.1rem;margin:0 0 10px}
   .sub{color:var(--muted);margin:0 0 16px}
@@ -82,7 +90,12 @@
   .tmq li b{min-width:18px} .tmq li.key{background:#E8F5E9;color:#1B5E20;font-weight:600}
   @media (max-width:900px){ .tmqgrid{grid-template-columns:1fr} }
   /* FRQ grading */
-  .gpart{display:flex;gap:6px;flex-wrap:wrap}
+  .gpart{display:flex;gap:6px 18px;flex-wrap:wrap}
+  .gfrq{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .gfrq>b{font-size:.8rem;color:var(--muted);margin-right:2px;white-space:nowrap}
+  .gpart .gfrq button{padding:4px 9px;display:flex;gap:5px;align-items:baseline}
+  .gpart .gfrq button small{display:inline}
+  .gpart button.done{border-color:#A5D6A7;background:#F1F8F2}
   .gpart button{background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:6px 12px;font-weight:800;color:var(--ink);text-align:left}
   .gpart button small{display:block;font-weight:600;color:var(--muted);font-size:.75rem}
   .gpart button.on{border-color:var(--blue-dk);background:var(--blue-lt);color:var(--blue-dk)}
@@ -160,7 +173,7 @@ tr.arow td{border-bottom:none}
 </head>
 <body>
 <header>
-  <div class="brand">BR: AP Statistics <small>Homework · Teacher View</small></div>
+  <div class="brand">BR: AP Statistics <small>Teacher Dashboard</small></div>
   <div class="hright" id="hright"></div>
 </header>
 <nav id="nav"></nav>
@@ -195,7 +208,7 @@ async function rpc(fn, args = {}) {
   return data;
 }
 
-const S = { pw: ss.get("aps_tpw"), data: null, tab: "grades", insightA: null, sec: ss.get("aps_tsec") || "all", unit: null, waPart: null, gview: "lessons" };   // grade groups were retired Nov 19
+const S = { pw: ss.get("aps_tpw"), data: null, tab: (ss.get("aps_ttab") || "grades").split("|")[0], tmSub: (ss.get("aps_ttab") || "").split("|")[1] || null, insightA: null, sec: ss.get("aps_tsec") || "all", unit: null, waPart: null, gview: "lessons" };   // grade groups were retired Nov 19
 
 // ---------------- LOGIN ----------------
 function showLogin(msg) {
@@ -282,8 +295,7 @@ const scoreCls = (v, started) => !started ? "s-none" : v >= 80 ? "s-hi" : v >= 6
 // ---------------- LAYOUT ----------------
 function render() {
   if (S.sec !== "all" && !S.data.sections.some(x => x.id === S.sec)) S.sec = "all";
-  const tabs = [["grades","Gradebook"],["insights","Question insights"],["schedule","Schedule"],["roster","Roster & PINs"],["export","Export to Canvas"],["corr","Test corrections"],["tests","Tests"]];
-  nav.innerHTML = tabs.map(([k,l]) => `<button class="${S.tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
+  drawNav();
   hright.innerHTML = `<button class="hbtn" id="present" title="Go over questions in class: pen, laser, reveal answers">🎬 Present</button><button class="hbtn" id="preview">👁 Preview as student</button>`
     + `<button class="hbtn ghost" id="acctmenu" aria-haspopup="true">👤 ${esc(S.data.me ? S.data.me.name : "Account")} ▾</button>`
     + `<div class="hmenu" id="hmenu">`
@@ -293,7 +305,6 @@ function render() {
   const menu = document.getElementById("hmenu");
   document.getElementById("acctmenu").onclick = e => { e.stopPropagation(); menu.classList.toggle("open"); };
   menu.onclick = () => menu.classList.remove("open");
-  nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { S.tab = b.dataset.t; if (S.tab === "corr") S.corr = null; render(); });
   document.getElementById("preview").onclick = preview;
   document.getElementById("present").onclick = () => {   // window.open (not a plain link) so the new tab gets this tab's login
     const cur = (S.tab === "grades" && S.gasg && S.gasg !== "all") ? S.gasg : (currentAssignment() || {}).id;
@@ -304,6 +315,33 @@ function render() {
   document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; clearInterval(S.tmTimer); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
   clearInterval(S.tmTimer);
   ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests })[S.tab]();
+}
+
+// ---- Navigation: three sections, each with its own pages
+const NAV = [
+  { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["export", "Export to Canvas"]] },
+  { k: "tests", l: "📝 Tests", tabs: [["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
+  { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["schedule", "Homework schedule"]] },
+];
+const tabKey = () => S.tab === "tests" ? "tests:" + (S.tmSub || "live") : S.tab;
+const navSec = () => NAV.find(n => n.tabs.some(([k]) => k === tabKey())) || NAV[0];
+S.lastTab = S.lastTab || {};
+function goTab(k) {
+  const [t, sub] = k.split(":"); S.tab = t; if (sub) S.tmSub = sub;
+  if (t === "corr") S.corr = null;
+  S.lastTab[navSec().k] = k; ss.set("aps_ttab", S.tab + "|" + (S.tmSub || ""));
+  clearInterval(S.tmTimer); render(); window.scrollTo(0, 0);
+}
+function drawNav() {
+  const cur = navSec(), key = tabKey();
+  const t = S.tab === "tests" && S.tm && S.tm.length ? (S.tm.find(x => x.id === S.tmT) || S.tm[0]) : null;
+  const hasFrq = !S.tm || S.tm.some(x => x.frq);     // until tests load, show it
+  nav.innerHTML = `<div class="navtop">${NAV.map(n => `<button data-ns="${n.k}" class="${n === cur ? "on" : ""}">${n.l}</button>`).join("")}</div>
+    <div class="navsub">${cur.k === "tests" && S.tm && S.tm.length > 1 && S.tab === "tests" ? `<select id="tmpick" aria-label="Which test">${S.tm.map(x => `<option value="${esc(x.id)}" ${t && x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
+      ${cur.tabs.filter(([k]) => k !== "tests:grade" || (t ? t.frq : hasFrq)).map(([k, l]) => k === "|" ? `<span class="nsep"></span>` : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  nav.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { const n = NAV.find(x => x.k === b.dataset.ns); if (n !== cur) goTab(S.lastTab[n.k] || n.tabs[0][0]); });
+  nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => goTab(b.dataset.t));
+  const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; clearInterval(S.tmTimer); renderTests(); };
 }
 
 // Change your display name (what students see) or your password
@@ -882,7 +920,7 @@ function renderSchedule() {
     return rs.map(d => `<span class="daychip"><b>Day ${d.n}</b> · Q${d.from}${d.to > d.from ? "–" + d.to : ""}
       <label class="mutedtxt">finish by <input type="date" data-aim="${a.id}" data-k="${d.n - 1}" value="${esc(r.targets[d.n - 1] || "")}"></label></span>`).join(""); };
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between"><div><h1>Schedule</h1>
+    <div class="row" style="justify-content:space-between"><div><h1>Homework schedule</h1>
       <p class="sub">One schedule for all your sections (${allSecs.map(SL).join(", ")}). Each assignment opens at <b>7:00 AM</b> on its open date and is due at <b>7:00 AM</b> on its due date. Late penalties start after the due date. Days are optional checkpoints with a suggested date (no penalty).</p></div>
       <div class="row">${up}<button class="btn alt" id="rf">↻ Refresh</button></div></div>
 
@@ -1587,22 +1625,18 @@ async function renderTests() {
   if (!S.tm.length) { app.innerHTML = `<h1>Tests</h1><div class="card mutedtxt">No tests yet.</div>`; return; }
   const t = S.tm.find(x => x.id === S.tmT) || S.tm[0]; S.tmT = t.id;
   if (!S.tmSub) S.tmSub = "live";
+  if (S.tmSub === "grade" && !t.frq) S.tmSub = "results";
+  drawNav();
   if (!S.tmSec || !t.windows.some(w => w.section === S.tmSec)) S.tmSec = (t.windows.find(w => w.is_open) || t.windows[0] || {}).section;
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Tests</h1>
-      <p class="sub">Students take tests at <b>…/test.html</b> in full screen. Leaving full screen or switching tabs pauses their test until you unlock it. Scores stay hidden until you release them.</p></div>
-      <div class="row">${S.tm.length > 1 ? `<select id="tmpick">${S.tm.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
-        <button class="btn alt" id="tmprev">👁 Try it as your test student</button></div></div>
-    <div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><div><b style="font-size:1.1rem">${esc(t.title)}</b>
-      <span class="mutedtxt">· ${t.frq ? `${t.questions - t.frq} multiple choice + ${t.frq} free-response parts` : `${t.questions} questions`} · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}</span></div>
-      <div class="seg">${[["live","🔴 Live"],["results","📊 Results"], ...(t.frq ? [["grade","✍️ Grade FRQs"]] : []),["questions","📋 Questions"],["settings","⚙️ Settings"]].map(([k, l]) => `<button data-sub="${k}" class="${S.tmSub === k ? "on" : ""}">${l}</button>`).join("")}</div></div></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:12px"><div><h1 style="margin-bottom:2px">${esc(t.title)}</h1>
+      <span class="mutedtxt">${t.frq ? `${t.questions - t.frq} multiple choice + ${t.frq} free-response parts` : `${t.questions} questions`} · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}
+        <span title="Students take tests at …/test.html in full screen. Leaving full screen or switching tabs pauses their test until you unlock it. Scores stay hidden until you release them." style="cursor:help"> · ⓘ how it works</span></span></div>
+      <button class="btn alt" id="tmprev">👁 Try it as your test student</button></div>
     <div id="tmbody"></div>`;
-  const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; renderTests(); };
-  app.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { S.tmSub = b.dataset.sub; clearInterval(S.tmTimer); renderTests(); });
   document.getElementById("tmprev").onclick = async () => {
     try { const r = await rpc("aps_teacher_preview", { p_password: S.pw, p_reset: false }); localStorage.setItem("aps_token", r.token); window.open("test.html", "_blank"); }
     catch (e) { alertBox(e.message); } };
-  if (S.tmSub === "grade" && !t.frq) S.tmSub = "results";
   ({ live: tmLive, results: tmResults, grade: tmGrade, questions: tmQuestions, settings: tmSettings })[S.tmSub](t);
 }
 const fmtN = x => (Math.round(Number(x) * 100) / 100).toString();
@@ -1842,8 +1876,9 @@ function tmGradeDraw(t) {
   const graded = all.filter(a => G(a)).length;
   body.innerHTML = `
     <div class="card rtools"><div class="rrow" style="margin-top:0;align-items:flex-start"><span class="rlab">Part</span><div class="gpart">
-      ${parts.map(lab => { const tk = took(lab), gd = tk.filter(a => a.grades[qOf(a, lab).id]).length;
-        return `<button data-gq="${esc(lab)}" class="${lab === S.tmGq ? "on" : ""}">${esc(lab)} <small>${gd}/${tk.length} graded${gd === tk.length && tk.length ? " ✓" : ""}</small></button>`; }).join("")}</div></div>
+      ${[...new Set(parts.map(l => l.split("(")[0]))].map(fq => `<div class="gfrq"><b>FRQ ${esc(fq)}</b>${parts.filter(l => l.split("(")[0] === fq).map(lab => {
+        const tk = took(lab), gd = tk.filter(a => a.grades[qOf(a, lab).id]).length, done = gd === tk.length && tk.length;
+        return `<button data-gq="${esc(lab)}" class="${lab === S.tmGq ? "on" : ""} ${done ? "done" : ""}" title="${gd} of ${tk.length} graded">(${esc(lab.split("(")[1] || lab)} <small>${done ? "✓" : `${gd}/${tk.length}`}</small></button>`; }).join("")}</div>`).join("")}</div></div>
       <div class="rrow"><span class="rlab">Class</span><div class="chips">
         <button class="chip ${S.tmRsec === "all" ? "on" : ""}" data-rsec="all">All</button>
         ${t.windows.map(w => `<button class="chip ${S.tmRsec === w.section ? "on" : ""}" data-rsec="${esc(w.section)}">${esc(w.label)}</button>`).join("")}</div>
@@ -1851,7 +1886,7 @@ function tmGradeDraw(t) {
         <button class="chip ${S.tmGf === "todo" ? "on" : ""}" data-gf="todo">Not graded</button><button class="chip ${S.tmGf === "all" ? "on" : ""}" data-gf="all">All</button></div>
         <label style="margin-left:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="gblind" ${S.tmBlind ? "checked" : ""}> Hide names</label></div></div>
     <div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div style="flex:1;min-width:260px"><h2 style="margin:0 0 4px">Free Response ${esc(q.label)} <span class="mutedtxt" style="font-size:.9rem">· ${fmtN(q.points)} points · ${graded}/${all.length} graded</span></h2>
+      <div style="flex:1;min-width:260px"><h2 style="margin:0 0 4px">Free Response ${esc(q.label)} <span class="mutedtxt" style="font-size:.9rem">· ${fmtN(q.points)} point${+q.points === 1 ? "" : "s"} · ${graded}/${all.length} graded</span></h2>
         ${multiV ? pq.map(x => `<details style="font-size:.95rem;margin:4px 0"><summary><b>Version ${esc(x.version)}</b> <span class="mutedtxt">(${all.filter(a => qOf(a).id === x.id).length} students)</span></summary>${x.context || ""}<div>${x.prompt}</div></details>`).join("")
           : `<div style="font-size:.95rem">${q.prompt}</div>`}</div>
       <div class="row" style="gap:6px">${easy.length ? `<button class="btn" id="gacc" title="Only responses where every rubric line was checked from an answer box (green ✓ / red ✗), with nothing to read">✓ Accept ${easy.length} clear-cut suggestion${easy.length === 1 ? "" : "s"}</button>` : ""}
