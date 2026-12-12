@@ -314,14 +314,15 @@ function render() {
   document.getElementById("acct").onclick = account;
   document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; clearInterval(S.tmTimer); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
   clearInterval(S.tmTimer);
-  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests })[S.tab]();
+  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup })[S.tab]();
+  backupNudge();
 }
 
 // ---- Navigation: three sections, each with its own pages
 const NAV = [
   { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["export", "Export to Canvas"]] },
   { k: "tests", l: "📝 Tests", tabs: [["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
-  { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["schedule", "Homework schedule"]] },
+  { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["schedule", "Homework schedule"], ["backup", "💾 Backup"]] },
 ];
 const tabKey = () => S.tab === "tests" ? "tests:" + (S.tmSub || "live") : S.tab;
 const navSec = () => NAV.find(n => n.tabs.some(([k]) => k === tabKey())) || NAV[0];
@@ -343,6 +344,61 @@ function drawNav() {
   nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => goTab(b.dataset.t));
   const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; clearInterval(S.tmTimer); renderTests(); };
 }
+
+// ---- Backup: download everything for your classes as one file (Supabase's free plan keeps no backups)
+const BK_KEY = "aps_last_backup", BK_DAYS = 14;
+const lastBackup = () => { try { return localStorage.getItem(BK_KEY); } catch (e) { return null; } };
+const daysSince = iso => iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : null;
+function backupNudge() {          // small reminder strip when it's been a while (once per login session)
+  const old = document.getElementById("bknudge"); if (old) old.remove();
+  const d = daysSince(lastBackup());
+  if (S.tab === "backup" || ss.get("aps_bknudge_off") || (d != null && d < BK_DAYS)) return;
+  const el = document.createElement("div"); el.id = "bknudge";
+  el.style.cssText = "max-width:1280px;margin:12px auto 0;padding:0 16px";
+  el.innerHTML = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#FFF7E6;border:1px solid #F5C98B;border-radius:10px;padding:8px 12px;font-size:.92rem">
+    💾 <span>${d == null ? "You haven't downloaded a backup on this computer yet." : `Your last backup on this computer was ${d} days ago.`}</span>
+    <button class="btn sm" id="bkgo">Back up now</button><button class="linkbtn" id="bkno" style="margin-left:auto">Not now</button></div>`;
+  app.parentNode.insertBefore(el, app);
+  document.getElementById("bkgo").onclick = () => goTab("backup");
+  document.getElementById("bkno").onclick = () => { ss.set("aps_bknudge_off", "1"); el.remove(); };
+}
+const BK_LABELS = { aps_students: "Students (names, PINs, emails)", aps_sections: "Class periods", aps_attempts: "Homework answers", aps_states: "Homework progress",
+  aps_extensions: "Extensions", aps_assignment_dates: "Homework dates", aps_unit_tests: "Unit test dates", aps_annotations: "Student highlights & notes",
+  apc_progress: "Test corrections progress", apc_prefill: "Test corrections (missed questions entered)", apc_publish: "Test corrections publishing",
+  tm_attempts: "Test mode attempts & answers", tm_grades: "FRQ grades", tm_events: "Test mode activity log", tm_windows: "Test windows", tm_tests: "Test settings", aps_teacher_days: "Your A/B day calendar", aps_groups: "Student groups", aps_group_members: "Student group members", aps_hub_clicks: "Study hub visits" };
+function renderBackup() {
+  const d = daysSince(lastBackup());
+  app.innerHTML = `<h1>Backup</h1>
+    <p class="sub">Download a copy of everything for your classes: students, homework answers and progress, extensions, test corrections, and Test mode answers and FRQ grades.</p>
+    <div class="card"><div class="row" style="align-items:center;gap:14px">
+      <button class="btn" id="bkdl" style="font-size:1.05rem;padding:11px 20px">⬇ Download backup</button>
+      <span class="mutedtxt">${d == null ? "No backup downloaded on this computer yet." : `Last backup on this computer: <b>${new Date(lastBackup()).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</b> (${d === 0 ? "today" : d + " day" + (d === 1 ? "" : "s") + " ago"}).`}</span></div>
+      <div id="bkout"></div></div>
+    <div class="card"><h2>Good habits</h2><ul style="margin:0;padding-left:20px;line-height:1.7">
+      <li>Download one <b>every week or two</b>, and always <b>before a long break</b>. You'll see a reminder here after ${BK_DAYS} days.</li>
+      <li>Save it to your <b>district OneDrive</b> (for example, a folder called <i>AP Stats backups</i>), not a shared folder. The file has student names, PINs, and emails.</li>
+      <li>Keep the last few files; each one is a full copy, so you only ever need the newest.</li>
+      <li>Test questions and answer keys aren't in the backup; those come from your private setup files.</li></ul></div>`;
+  document.getElementById("bkdl").onclick = async () => {
+    const b = document.getElementById("bkdl"), out = document.getElementById("bkout");
+    b.disabled = true; b.textContent = "Collecting…"; out.innerHTML = "";
+    try {
+      const data = await rpc("aps_teacher_backup", { p_password: S.pw });
+      const day = new Date().toLocaleDateString("en-CA");
+      const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `AP-Stats-backup-${day}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      try { localStorage.setItem(BK_KEY, new Date().toISOString()); } catch (e) {}
+      const c = data.counts || {};
+      const rows = Object.keys(c).filter(k => c[k] > 0).sort((x, y) => (BK_LABELS[x] ? 0 : 1) - (BK_LABELS[y] ? 0 : 1) || x.localeCompare(y));
+      out.innerHTML = `<div class="ok" style="margin-top:14px">✓ Saved <b>${esc(a.download)}</b> (${blob.size < 1048576 ? Math.max(1, Math.round(blob.size / 1024)) + " KB" : (blob.size / 1048576).toFixed(1) + " MB"}) to your Downloads folder. Move it to your OneDrive backup folder.</div>
+        <details style="margin-top:6px"><summary class="mutedtxt">What's in it</summary><table style="margin-top:6px;border-collapse:collapse;font-size:.9rem">${rows.map(k => `<tr><td style="padding:3px 18px 3px 0;border-bottom:1px solid var(--line)">${esc(BK_LABELS[k] || k)}</td><td style="text-align:right;padding:3px 0;border-bottom:1px solid var(--line)">${c[k].toLocaleString()}</td></tr>`).join("")}</table></details>`;
+    } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}${/function|schema cache/i.test(e.message) ? " Run <b>34_backup.sql</b> in Supabase first." : ""}</div>`; }
+    b.disabled = false; b.textContent = "⬇ Download backup";
+    renderBackupStamp();
+  };
+}
+function renderBackupStamp() { const d = daysSince(lastBackup()), el = app.querySelector(".card .mutedtxt"); if (el && d != null) el.innerHTML = `Last backup on this computer: <b>today</b>.`; }
 
 // Change your display name (what students see) or your password
 function account() {
