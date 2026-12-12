@@ -1734,6 +1734,7 @@ function tmLive(t) {
     if (act === "reopen") { val = prompt("Reopen and give this student how many minutes?", "10"); if (val === null) return; }
     if (act === "reset" && !confirm("Erase this student's attempt so they can start over? Their answers are deleted.")) return;
     if (act === "submit" && !confirm("Submit this student's test now?")) return;
+    if (act === "part1" && !confirm("Send this student back to Section I (multiple choice)? Their Section II answers are kept, and they'll need to move on again.")) return;
     try { await rpc("tm_teacher_attempt", { p_password: S.pw, p_attempt: +b.dataset.id, p_action: act, p_value: val }); tmPoll(t); }
     catch (err) { alertBox(err.message); } };
   tmPoll(t);
@@ -1745,7 +1746,7 @@ async function tmPoll(t) {
   const now = new Date(d.now), skew = now - new Date();
   const left = x => { const ms = new Date(x.deadline) - now; if (ms <= 0) return "0:00"; const m = Math.floor(ms / 60000); return m + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"); };
   const ago = iso => { const s = Math.round((now - new Date(iso)) / 1000); return s < 60 ? s + "s" : Math.round(s / 60) + "m"; };
-  const label = { exit_fullscreen: "left full screen", hidden: "switched tabs", unlock: "unlocked", start: "started", submit: "submitted", auto_submit: "auto-submitted", add_time: "time added", reopen: "reopened", bad_code: "wrong unlock code", print: "tried to print", break: "took a break", break_end: "back from break" };
+  const label = { exit_fullscreen: "left full screen", hidden: "switched tabs", unlock: "unlocked", start: "started", submit: "submitted", auto_submit: "auto-submitted", add_time: "time added", reopen: "reopened", bad_code: "wrong unlock code", print: "tried to print", break: "took a break", break_end: "back from break", next_part: "moved on to", back_to_part1: "sent back to Section I" };
   const order = { paused: 0, active: 1, not_started: 2, submitted: 3 };
   const rows = d.students.slice().sort((a, b) => order[a.status] - order[b.status] || a.last.localeCompare(b.last));
   const c = s => rows.filter(x => x.status === s).length;
@@ -1757,16 +1758,18 @@ async function tmPoll(t) {
     const st = { not_started: `<span class="tmst ns">Not started</span>`, active: onBreak ? `<span class="tmst ns" style="background:#FFF1E6;color:#B34A00">☕ On break ${ago(brk.at)}</span>` : `<span class="tmst act">Working</span>`,
       paused: `<span class="tmst pau">⏸ Paused ${x.paused_at ? ago(x.paused_at) : ""}</span>`, submitted: `<span class="tmst sub">✓ Submitted${x.auto ? " (auto)" : ""}</span>` }[x.status];
     const ev = (x.events || []).filter(e => !["start"].includes(e.kind));
-    const flags = x.pauses ? `<span title="${esc(ev.map(e => new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "  " + (label[e.kind] || e.kind)).join("\n"))}" style="cursor:help">⚠️ left ${x.pauses}×</span>` : "";
+    const flags = x.pauses ? `<span title="${esc(ev.map(e => new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "  " + (label[e.kind] || e.kind) + (e.kind === "next_part" ? " " + e.detail : "")).join("\n"))}" style="cursor:help">⚠️ left ${x.pauses}×</span>` : "";
+    const sect = x.attempt && x.parts > 1 && x.status !== "submitted" ? ` <small class="mutedtxt" title="Which section they're working on">§${["", "I", "II", "III"][x.part] || x.part}</small>` : "";
     return `<tr class="${x.status === "paused" ? "tmpaused" : ""}"><td><b>${esc(x.last)}</b>, ${esc(x.first)}${x.is_test ? " <span class='mutedtxt'>(test)</span>" : ""}</td>
       ${S.tmSec === "all" ? `<td><span class="tag sec">${esc(SL(x.section))}</span></td>` : ""}
-      <td>${st}</td>
+      <td>${st}${sect}</td>
       <td>${x.attempt ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><div class="tmbar"><i style="width:${Math.round(100 * x.answered / Math.max(1, x.total))}%"></i></div><small>${x.answered}/${x.total}</small></div>` : ""}</td>
       <td>${x.status === "active" || x.status === "paused" ? left(x) + (x.extra_min ? ` <small class="mutedtxt">(+${x.extra_min})</small>` : "") : ""}</td>
       <td>${flags}</td>
       <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">
         ${x.status === "paused" ? `<button class="btn sm" data-a="unlock" data-id="${x.attempt}">🔓 Unlock</button>` : ""}
         ${x.status === "active" || x.status === "paused" ? `<button class="btn alt sm" data-a="add_time" data-id="${x.attempt}">+ time</button><button class="btn alt sm" data-a="submit" data-id="${x.attempt}">Submit</button>` : ""}
+        ${x.part > 1 && x.status !== "submitted" ? `<button class="btn alt sm" data-a="part1" data-id="${x.attempt}" title="Let this student back into Section I (for example, if they moved on by accident)">↩ Section I</button>` : ""}
         ${x.status === "submitted" ? `<button class="btn alt sm" data-a="reopen" data-id="${x.attempt}">Reopen</button>` : ""}
         ${x.attempt ? `<button class="btn warn sm" data-a="reset" data-id="${x.attempt}" title="Erase this attempt">Reset</button>` : ""}
       </div></td></tr>`; }).join("") || `<tr><td colspan="7" class="mutedtxt" style="padding:16px">No students in this class.</td></tr>`}</tbody>`;

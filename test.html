@@ -105,6 +105,10 @@
   .num{font-size:1.1rem;padding:8px 10px;border:1.5px solid #C9D7E2;border-radius:10px;width:200px}
   .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:15}
   .nav .mid{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:62%}
+  .nav .rt{display:flex;gap:8px;align-items:center}
+  .nav #rev{white-space:nowrap}
+  .sect{display:inline-block;font-size:.75rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#B34A00;background:var(--orange-lt);border-radius:99px;padding:2px 10px;margin-right:8px;vertical-align:2px}
+  .review .next2{background:var(--blue-lt);border-radius:12px;padding:12px 14px;margin:10px 0}
   .dot{width:30px;height:30px;border-radius:8px;border:1.5px solid #C9D7E2;background:#fff;font-size:.78rem;font-weight:700;color:var(--muted);position:relative}
   .dot.ans{background:var(--blue-lt);border-color:var(--blue);color:var(--blue-dk)}
   .dot.cur{outline:3px solid var(--orange);outline-offset:1px}
@@ -233,6 +237,31 @@ function load(st) {
   setLock(st.status === "paused");
 }
 
+// ---------------- sections (Section I multiple choice, Section II free response) ----------------
+const ROMAN = ["", "I", "II", "III", "IV"];
+const multiPart = () => (T.st.parts || 1) > 1;
+const lastPart = () => (T.st.part || 1) >= (T.st.parts || 1);
+const sectName = () => `Section ${ROMAN[T.st.part || 1]}${(T.st.questions || []).every(q => q.kind === "frq") ? ": Free Response" : (T.st.questions || []).every(q => q.kind === "mc") ? ": Multiple Choice" : ""}`;
+function confirmNextPart() {
+  const blank = T.st.questions.filter(q => T.st.answers[q.id] == null).length, nx = ROMAN[(T.st.part || 1) + 1];
+  const d = document.createElement("div"); d.className = "modal";
+  d.innerHTML = `<div class="card"><h2>Move on to Section ${nx}?</h2>
+    <p>${blank ? `<b class="err">You have ${blank} unanswered question${blank === 1 ? "" : "s"} in ${esc(sectName())}.</b> ` : ""}<b>You can't come back to ${esc(sectName())}</b> after you move on. Your timer keeps running.</p>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn alt" id="no">Keep working</button><button class="btn go" id="yes">Go to Section ${nx} →</button></div></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#no").onclick = () => d.remove();
+  d.querySelector("#yes").onclick = async () => {
+    d.querySelector("#yes").disabled = true;
+    await flush();
+    if (Object.keys(T.pending).length) { d.remove(); return toastMsg("Some answers haven't saved yet. Check your Wi-Fi, then try again."); }
+    try { const st = await rpc("tm_next_part", { p_token: T.token, p_test: T.test }); d.remove(); T.i = 0; T.tipSeen = true;
+      T.st = Object.assign(st, { answers: st.answers || {} }); T.skew = new Date(st.now) - new Date();
+      (st.questions || []).forEach(q => { if (q.kind === "frq") frqIds.add(q.id); });
+      render(); toastMsg(`${sectName()} — ${st.questions.length} ${st.questions.every(q => q.kind === "frq") ? "parts" : "questions"}`); }
+    catch (e) { d.remove(); if (/PAUSED/.test(e.message)) setLock(true); else toastMsg(e.message); }
+  };
+}
+
 // ---------------- question screen ----------------
 const letters = "ABCDEFGH";
 function render() {
@@ -241,7 +270,7 @@ function render() {
   const q = qs[T.i], v = st.answers[q.id];
   const prevCtx = T.i > 0 && qs[T.i - 1].grp && qs[T.i - 1].grp === q.grp;
   app.innerHTML = `<div class="card">
-    <div class="qhead"><span class="qnum">${q.kind === "frq" ? `<span class="fhead">Free Response ${esc(q.label || "")} <span class="pts">${fmt(q.points)} point${+q.points === 1 ? "" : "s"}</span></span>` : `Question ${T.i + 1} of ${qs.length}`}</span>
+    <div class="qhead"><span class="qnum">${multiPart() ? `<span class="sect">Section ${ROMAN[T.st.part]}</span>` : ""}${q.kind === "frq" ? `<span class="fhead">Free Response ${esc(q.label || "")} <span class="pts">${fmt(q.points)} point${+q.points === 1 ? "" : "s"}</span></span>` : `Question ${T.i + 1} of ${qs.length}`}</span>
       <span style="display:flex;gap:8px">${annHas(q) ? `<button class="clrmarks" id="clr" title="Remove your highlights, notes, and cross-outs on this question">🧽 Clear my marks</button>` : ""}
       <button class="flag ${T.flags[q.id] ? "on" : ""}" id="flag">${T.flags[q.id] ? "🚩 Marked for review" : "🏳️ Mark for review"}</button></span></div>
     ${T.i === 0 && !T.tipSeen ? `<div class="tip">✏️ Select words to <span class="k">highlight</span> or add a 📝 note · tap ⊘ to cross out a choice</div>` : ""}
@@ -271,20 +300,27 @@ function navbar() {
   document.getElementById("navbar").innerHTML = `<div class="nav">
     <button class="btn alt" id="prev" ${T.i === 0 || !st.allow_back ? "disabled" : ""}>← Back</button>
     <div class="mid">${qs.map((q, k) => `<button class="dot ${st.answers[q.id] != null ? "ans" : ""} ${k === T.i ? "cur" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back && k < T.i ? "disabled" : ""}>${qlab(q, k)}</button>`).join("")}</div>
-    ${onReview ? `<button class="btn go" id="sub">Submit test</button>` : `<button class="btn" id="next">${T.i === qs.length - 1 ? "Review →" : "Next →"}</button>`}
+    <div class="rt">${!onReview && st.allow_back && T.i < qs.length - 1 ? `<button class="btn alt" id="rev" title="Jump to the summary of your answers">📋 Review</button>` : ""}
+    ${onReview ? (lastPart() ? `<button class="btn go" id="sub">Submit test</button>` : `<button class="btn go" id="nextpart">Go to Section ${ROMAN[(st.part || 1) + 1]} →</button>`)
+      : `<button class="btn" id="next">${T.i === qs.length - 1 ? "Review →" : "Next →"}</button>`}</div>
   </div>`;
   const go = k => { T.i = k; render(); };
   const p = document.getElementById("prev"); if (p) p.onclick = () => go(T.i - 1);
   const nx = document.getElementById("next"); if (nx) nx.onclick = () => go(T.i + 1);
   const sb = document.getElementById("sub"); if (sb) sb.onclick = confirmSubmit;
+  const np = document.getElementById("nextpart"); if (np) np.onclick = confirmNextPart;
+  const rv = document.getElementById("rev"); if (rv) rv.onclick = () => go(qs.length);
   document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(+b.dataset.go));
 }
 function reviewScreen() {
   const st = T.st, qs = st.questions, blank = qs.filter(q => st.answers[q.id] == null).length, flagged = qs.filter(q => T.flags[q.id]).length;
-  app.innerHTML = `<div class="card review"><h1>Check your work</h1>
+  const more = !lastPart(), nx = ROMAN[(st.part || 1) + 1];
+  app.innerHTML = `<div class="card review"><h1>${multiPart() ? `Check ${esc(sectName())}` : "Check your work"}</h1>
     <p>${qs.length - blank} of ${qs.length} answered.${blank ? ` <b class="err">${blank} unanswered.</b>` : ""}${flagged ? ` ${flagged} marked for review 🚩.` : ""}</p>
     <div class="rgrid">${qs.map((q, k) => `<button class="${st.answers[q.id] != null ? "ans" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back ? "disabled" : ""}>${qlab(q, k)}</button>`).join("")}</div>
-    <p class="muted">Click a number to go back to it. When you're finished, click <b>Submit test</b>. You can't change answers after you submit.</p></div>`;
+    ${more ? `<div class="next2"><b>Up next: Section ${nx}</b> (${st.later_count} free-response part${st.later_count === 1 ? "" : "s"}). Once you go to Section ${nx}, you <b>can't come back</b> to this section.</div>
+      <p class="muted">Click a number to go back to it. When you're finished with this section, click <b>Go to Section ${nx}</b>.</p>`
+    : `<p class="muted">Click a number to go back to it. When you're finished, click <b>Submit test</b>. You can't change answers after you submit.</p>`}</div>`;
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { T.i = +b.dataset.go; render(); });
   navbar();
 }
@@ -363,6 +399,7 @@ async function flush() {
       if (e.offline) { s.textContent = "⚠️ Offline: answers will save when Wi-Fi is back"; setTimeout(flush, 4000); return; }
       if (/PAUSED/.test(e.message)) { setLock(true); return; }
       if (/SUBMITTED/.test(e.message)) return refresh();
+      if (/SECTION_CLOSED/.test(e.message)) { delete T.pending[qid]; continue; }
       s.textContent = "⚠️ " + e.message; return;
     }
   }
@@ -388,9 +425,11 @@ function tick() {
 }
 async function refresh() {
   let st; try { st = await rpc("tm_state", { p_token: T.token, p_test: T.test }); } catch (e) { return; }
+  const moved = T.st && st.status !== "submitted" && (T.st.part || 1) !== (st.part || 1);
   T.st = Object.assign(st, { answers: Object.assign({}, st.answers || {}, ...Object.keys(T.pending).map(k => ({ [k]: T.pending[k] }))) });
   T.skew = new Date(st.now) - new Date();
   if (st.status === "submitted") return submittedScreen();
+  if (moved) { (st.questions || []).forEach(q => { if (q.kind === "frq") frqIds.add(q.id); }); T.i = 0; render(); toastMsg(`You're now in ${sectName()}.`); }
   setLock(st.status === "paused");
 }
 function toastMsg(m) { const d = document.createElement("div"); d.className = "modal"; d.style.background = "transparent"; d.style.pointerEvents = "none";
