@@ -1720,7 +1720,7 @@ async function tmResults(t) {
         if (q.kind === "frq") { const g = got.filter(a => a.grades[q.id]); pct = g.length ? Math.round(100 * g.reduce((p, a) => p + +a.grades[q.id].points, 0) / (g.length * q.points)) : null;
           cnt.g = g.length; }
         const txt = (q.prompt || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-        return `<tr><td style="white-space:nowrap"><b>${esc(q.label || q.sort)}</b>${multi && q.kind !== "frq" ? ` <span class="tag sec">${esc(q.version)}</span>` : ""}${n ? `<div class="mutedtxt" style="font-size:.75rem">${n} took it</div>` : ""}</td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
+        return `<tr><td style="white-space:nowrap"><b>${esc(q.label || q.sort)}</b>${multi && (q.kind !== "frq" || frqs.some(x => x.label === q.label && x.version !== q.version)) ? ` <span class="tag sec">${esc(q.version)}</span>` : ""}${n ? `<div class="mutedtxt" style="font-size:.75rem">${n} took it</div>` : ""}</td><td style="max-width:460px"><span title="${esc(txt)}">${esc(txt.slice(0, 120))}${txt.length > 120 ? "…" : ""}</span></td>
           <td><b style="color:${pct == null ? "inherit" : pct < 50 ? "#C62828" : pct < 75 ? "#B34A00" : "#2E7D32"}">${pct == null ? "—" : pct + "%"}</b></td>
           <td>${q.kind === "mc" ? `<div class="tmdist">${q.choices.map(c => `<span class="${c.id === q.answer.id ? "key" : ""}" data-key="${esc(c.id)}" data-q="${esc(q.id)}" title="${esc(c.html.replace(/<[^>]+>/g, ""))}">${esc(c.id)} ${cnt[c.id] || 0}</span>`).join("")}${cnt["—"] ? `<span class="mutedtxt">blank ${cnt["—"]}</span>` : ""}</div>` : q.kind === "frq" ? `<span class="mutedtxt">${cnt.g}/${n} graded · avg of graded, out of ${fmtN(q.points)} pts</span>` : ""}</td></tr>`; }).join("")}
       </tbody></table></div></div>
@@ -1787,23 +1787,27 @@ async function tmGrade(t) {
 }
 function tmGradeDraw(t) {
   const d = S.tmGd, body = document.getElementById("tmbody"); if (!body) return;
-  const frqs = d.questions.filter(q => q.kind === "frq").sort((a, b) => a.sort - b.sort);
+  const frqs = d.questions.filter(q => q.kind === "frq").sort((a, b) => a.sort - b.sort || a.version.localeCompare(b.version));
   if (!frqs.length) { body.innerHTML = `<div class="card mutedtxt">This test has no free-response questions.</div>`; return; }
-  if (!S.tmGq || !frqs.some(q => q.id === S.tmGq)) S.tmGq = frqs[0].id;
+  const parts = [...new Set(frqs.map(q => q.label))];
+  if (!S.tmGq || !parts.includes(S.tmGq)) S.tmGq = parts[0];
   if (!S.tmRsec) S.tmRsec = "all"; if (!S.tmGf) S.tmGf = "todo";
-  const q = frqs.find(x => x.id === S.tmGq);
+  const pq = frqs.filter(x => x.label === S.tmGq), multiV = pq.length > 1;     // this part's versions (A, B, …)
+  const q = pq[0];
   const subs = d.attempts.filter(a => a.status === "submitted" && (S.tmRsec === "all" || a.section === S.tmRsec));
-  const took = x => subs.filter(a => (a.qids || []).includes(x.id));
-  const all = took(q);
-  const hash = a => { let h = 7; for (const c of String(a.id) + q.id) h = (h * 31 + c.charCodeAt(0)) % 100003; return h; };
+  const qOf = (a, lab) => frqs.find(x => x.label === (lab || S.tmGq) && (a.qids || []).includes(x.id));   // the version this student got
+  const took = lab => subs.filter(a => qOf(a, lab));
+  const all = took();
+  const hash = a => { let h = 7; for (const c of String(a.id) + S.tmGq) h = (h * 31 + c.charCodeAt(0)) % 100003; return h; };
   let list = all.slice().sort(S.tmBlind ? (a, b) => hash(a) - hash(b) : (a, b) => a.section.localeCompare(b.section) || a.last.localeCompare(b.last));
   const num = new Map(list.map((a, i) => [a.id, i + 1]));
-  if (S.tmGf === "todo") list = list.filter(a => !a.grades[q.id]);
-  const sug = new Map(all.map(a => [a.id, frqSuggest(q, a.answers[q.id])]));
-  const easy = all.filter(a => !a.grades[q.id] && sug.get(a.id).allSure);
-  const ungr = all.filter(a => !a.grades[q.id]);
-  const fields = (q.spec || {}).fields || [];
+  const G = a => a.grades[qOf(a).id];
+  if (S.tmGf === "todo") list = list.filter(a => !G(a));
+  const sug = new Map(all.map(a => [a.id, frqSuggest(qOf(a), a.answers[qOf(a).id])]));
+  const easy = all.filter(a => !G(a) && sug.get(a.id).allSure);
+  const ungr = all.filter(a => !G(a));
   const resp = (a, sg) => {
+    const q = qOf(a), fields = (q.spec || {}).fields || [];
     const A = a.answers[q.id] || {}, marks = {};
     sg.els.forEach(e => e.ok && e.ev.forEach(r => (marks[r.f] = marks[r.f] || []).push(r)));
     const hl = (f, txt) => { const rs = (marks[f] || []).slice().sort((x, y) => x.s - y.s); let o = "", p = 0;
@@ -1821,11 +1825,11 @@ function tmGradeDraw(t) {
   };
   const why = { auto: "✓ auto-checked", found: "✓? found it — glance at the highlight", miss: "✗ answer box doesn't match", nf: "? didn't find it — read the work" };
   const card = a => {
-    const sg = sug.get(a.id), g = a.grades[q.id];
+    const q = qOf(a), sg = sug.get(a.id), g = a.grades[q.id];
     const on = e => g ? +(g.elements || {})[e.id] > 0 : e.ok;
     const pts = g ? +g.points : sg.pts;
     return `<div class="gcard ${g ? "done" : ""}" data-att="${a.id}"><div class="gh">
-        <b>${S.tmBlind ? `Response #${num.get(a.id)}` : `${esc(a.last)}, ${esc(a.first)}`}</b>${S.tmBlind ? "" : ` <span class="tag sec">${esc(SL(a.section))}</span>`}${a.is_test ? " <span class='mutedtxt'>(test student)</span>" : ""}
+        <b>${S.tmBlind ? `Response #${num.get(a.id)}` : `${esc(a.last)}, ${esc(a.first)}`}</b>${S.tmBlind ? "" : ` <span class="tag sec">${esc(SL(a.section))}</span>`}${a.is_test ? " <span class='mutedtxt'>(test student)</span>" : ""}${multiV ? ` <span class="tag sec" title="Which version of this question the student got">Version ${esc(q.version)}</span>` : ""}
         <span style="margin-left:auto">${g ? `<span class="tmst sub">Graded ${fmtN(g.points)}/${fmtN(q.points)}</span>` : `<span class="tmst ns">Suggested ${fmtN(sg.pts)}/${fmtN(q.points)}</span>`}</span></div>
       <div class="ggrid"><div class="gresp">${resp(a, sg)}</div>
         <div class="grub">${sg.els.map(e => `<label><input type="checkbox" data-el="${esc(e.id)}" data-pts="${e.pts}" ${on(e) ? "checked" : ""}>
@@ -1834,11 +1838,11 @@ function tmGradeDraw(t) {
             <input class="gc" type="text" maxlength="300" placeholder="Comment (optional)" value="${esc(g ? g.comment || "" : "")}">
             <button class="btn sm" data-ok>${g ? "Update" : "Confirm"}</button>${g ? `<button class="btn alt sm" data-clear title="Mark as not graded">Undo</button>` : ""}</div></div></div></div>`;
   };
-  const graded = all.filter(a => a.grades[q.id]).length;
+  const graded = all.filter(a => G(a)).length;
   body.innerHTML = `
     <div class="card rtools"><div class="rrow" style="margin-top:0;align-items:flex-start"><span class="rlab">Part</span><div class="gpart">
-      ${frqs.map(x => { const tk = took(x), gd = tk.filter(a => a.grades[x.id]).length;
-        return `<button data-gq="${esc(x.id)}" class="${x.id === q.id ? "on" : ""}">${esc(x.label)} <small>${gd}/${tk.length} graded${gd === tk.length && tk.length ? " ✓" : ""}</small></button>`; }).join("")}</div></div>
+      ${parts.map(lab => { const tk = took(lab), gd = tk.filter(a => a.grades[qOf(a, lab).id]).length;
+        return `<button data-gq="${esc(lab)}" class="${lab === S.tmGq ? "on" : ""}">${esc(lab)} <small>${gd}/${tk.length} graded${gd === tk.length && tk.length ? " ✓" : ""}</small></button>`; }).join("")}</div></div>
       <div class="rrow"><span class="rlab">Class</span><div class="chips">
         <button class="chip ${S.tmRsec === "all" ? "on" : ""}" data-rsec="all">All</button>
         ${t.windows.map(w => `<button class="chip ${S.tmRsec === w.section ? "on" : ""}" data-rsec="${esc(w.section)}">${esc(w.label)}</button>`).join("")}</div>
@@ -1847,7 +1851,8 @@ function tmGradeDraw(t) {
         <label style="margin-left:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="gblind" ${S.tmBlind ? "checked" : ""}> Hide names</label></div></div>
     <div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start">
       <div style="flex:1;min-width:260px"><h2 style="margin:0 0 4px">Free Response ${esc(q.label)} <span class="mutedtxt" style="font-size:.9rem">· ${fmtN(q.points)} points · ${graded}/${all.length} graded</span></h2>
-        <div style="font-size:.95rem">${q.prompt}</div></div>
+        ${multiV ? pq.map(x => `<details style="font-size:.95rem;margin:4px 0"><summary><b>Version ${esc(x.version)}</b> <span class="mutedtxt">(${all.filter(a => qOf(a).id === x.id).length} students)</span></summary>${x.context || ""}<div>${x.prompt}</div></details>`).join("")
+          : `<div style="font-size:.95rem">${q.prompt}</div>`}</div>
       <div class="row" style="gap:6px">${easy.length ? `<button class="btn" id="gacc" title="Only responses where every rubric line was checked from an answer box (green ✓ / red ✗), with nothing to read">✓ Accept ${easy.length} clear-cut suggestion${easy.length === 1 ? "" : "s"}</button>` : ""}
         ${ungr.length > easy.length ? `<button class="btn alt" id="gaccall" title="Confirms the suggested score for every response not graded yet. Read the yellow highlights first.">Accept all ${ungr.length} suggestions</button>` : ""}</div></div>
       <p class="mutedtxt" style="margin:8px 0 0;font-size:.88rem">Checks are suggestions. <b style="color:#2E7D32">✓ auto</b> = number in the answer box matched the key. <b style="color:#B34A00">✓? found</b> = matching work spotted (highlighted in yellow). <b style="color:#7A8A99">? didn't find</b> = read it yourself; students say things many ways. Nothing counts until you confirm it.</p></div>
@@ -1857,6 +1862,7 @@ function tmGradeDraw(t) {
   body.querySelectorAll("[data-gf]").forEach(b => b.onclick = () => { S.tmGf = b.dataset.gf; tmGradeDraw(t); });
   document.getElementById("gblind").onchange = e => { S.tmBlind = e.target.checked; tmGradeDraw(t); };
   const save = async (a, els, pts, cm) => {
+    const q = qOf(a);
     await rpc("tm_teacher_grade", { p_password: S.pw, p_attempt: a.id, p_q: q.id, p_elements: els == null ? null : JSON.stringify(els), p_points: pts, p_comment: cm });
     if (pts == null) delete a.grades[q.id]; else a.grades[q.id] = { elements: els, points: pts, comment: cm, at: new Date().toISOString() };
     a.pending = frqs.filter(x => (a.qids || []).includes(x.id) && !a.grades[x.id]).length;
@@ -1893,8 +1899,8 @@ async function tmQuestions(t) {
   let d; try { d = await rpc("tm_teacher_results", { p_password: S.pw, p_test: t.id }); } catch (e) { body.innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
   const vers = [...new Set(d.questions.map(q => q.version))].sort();
   const slots = [...new Set(d.questions.map(q => q.sort))].sort((a, b) => a - b);
-  const frqCard = q => `<div class="tmq"><div class="vh">Free Response ${esc(q.label)} · ${fmtN(q.points)} pts</div>
-      ${q.context && !(slots.find(n => n === q.sort) > 0 && d.questions.some(x => x.grp === q.grp && x.sort < q.sort)) ? `<div class="ctx">${q.context}</div>` : ""}<div>${q.prompt}</div>
+  const frqCard = q => `<div class="tmq"><div class="vh">Version ${esc(q.version)} · ${fmtN(q.points)} pts</div>
+      ${q.context && !d.questions.some(x => x.grp === q.grp && x.version === q.version && x.sort < q.sort) ? `<div class="ctx">${q.context}</div>` : ""}<div>${q.prompt}</div>
       <p style="margin:8px 0 2px"><b>Answer boxes:</b> ${((q.spec || {}).fields || []).map(f => esc(f.label || (f.type === "table" ? "table " + (f.head || []).join(" ") : f.id))).join(" · ")}</p>
       <b>Rubric</b><ol>${((q.answer || {}).elements || []).map(e => `<li class="key"><b>${fmtN(e.pts)}</b><span>${esc(e.label)}</span></li>`).join("")}</ol></div>`;
   const card = q => q ? `<div class="tmq"><div class="vh">Version ${esc(q.version)}</div>
@@ -1905,8 +1911,8 @@ async function tmQuestions(t) {
       ? `Each question slot has a Version ${vers.join(" and ")}. With <b>Mixed</b> (Live tab), each student gets a random version of every slot, and questions that share a table or setup switch together. Students see choices in shuffled order; letters here are the key's letters.`
       : "These are the questions students see, with the key highlighted. Students see choices in shuffled order."}
       To change a key, use the Results tab.</p></div>
-    ${slots.map(n => { const f = d.questions.find(q => q.sort === n && q.kind === "frq");
-      return f ? `<div class="card">${frqCard(f)}</div>` : `<div class="card"><h2 style="margin-top:0">Question ${n}</h2>
+    ${slots.map(n => { const fv = d.questions.filter(q => q.sort === n && q.kind === "frq").sort((a, b) => a.version.localeCompare(b.version));
+      return fv.length ? `<div class="card"><h2 style="margin-top:0">Free Response ${esc(fv[0].label)}</h2><div class="tmqgrid" style="--nv:${fv.length}">${fv.map(frqCard).join("")}</div></div>` : `<div class="card"><h2 style="margin-top:0">Question ${n}</h2>
       <div class="tmqgrid" style="--nv:${vers.length}">${vers.map(v => card(d.questions.find(q => q.sort === n && q.version === v))).join("")}</div></div>`; }).join("")}`;
 }
 
