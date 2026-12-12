@@ -86,6 +86,22 @@
   #brk{position:fixed;inset:0;z-index:35;background:#EAF4FB;display:none;align-items:center;justify-content:center;text-align:center;padding:20px}
   #brk.on{display:flex}
   #brk .big{font-size:3.2rem;font-weight:800;color:var(--blue-dk);font-variant-numeric:tabular-nums}
+  /* free response */
+  .fhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .pts{font-size:.8rem;font-weight:700;background:var(--orange-lt);color:#B34A00;border-radius:99px;padding:2px 10px}
+  .ff{margin:14px 0 0}
+  .ff>label,.ff .fl{display:block;font-weight:700;font-size:.92rem;margin-bottom:5px;color:var(--ink)}
+  .fta{width:100%;border:1.5px solid #C9D7E2;border-radius:10px;padding:10px 12px;font:inherit;font-size:1rem;line-height:1.5;resize:vertical;min-height:96px}
+  .fta:focus,.num:focus{outline:none;border-color:var(--blue-dk);box-shadow:0 0 0 3px var(--blue-lt)}
+  .syms{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px}
+  .syms button{min-width:34px;height:30px;border:1.5px solid #C9D7E2;background:#fff;border-radius:7px;font-size:.95rem;font-weight:600;color:var(--ink);padding:0 6px}
+  .syms button:hover{border-color:var(--blue);background:var(--blue-lt)}
+  .fnum{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .fnum label{font-weight:700;font-size:.95rem}
+  .fch{display:flex;gap:8px;flex-wrap:wrap}
+  .fch button{border:1.5px solid #C9D7E2;background:#fff;border-radius:10px;padding:8px 18px;font-weight:700;color:var(--ink)}
+  .fch button.sel{border-color:var(--blue-dk);background:var(--blue-lt);color:var(--blue-dk)}
+  table.ftab td input{width:90px;font-size:1rem;padding:6px 8px;border:1.5px solid #C9D7E2;border-radius:8px;text-align:center}
   .num{font-size:1.1rem;padding:8px 10px;border:1.5px solid #C9D7E2;border-radius:10px;width:200px}
   .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:15}
   .nav .mid{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:62%}
@@ -206,6 +222,7 @@ async function begin(id) {
 function load(st) {
   T.st = st; T.skew = new Date(st.now) - new Date();
   if (st.status === "submitted") return submittedScreen();
+  (st.questions || []).forEach(q => { if (q.kind === "frq") frqIds.add(q.id); });
   if (T.i >= st.questions.length) T.i = 0;
   document.getElementById("calcbtn").style.display = st.calculator ? "" : "none";
   document.getElementById("brkbtn").style.display = "";
@@ -224,7 +241,7 @@ function render() {
   const q = qs[T.i], v = st.answers[q.id];
   const prevCtx = T.i > 0 && qs[T.i - 1].grp && qs[T.i - 1].grp === q.grp;
   app.innerHTML = `<div class="card">
-    <div class="qhead"><span class="qnum">Question ${T.i + 1} of ${qs.length}</span>
+    <div class="qhead"><span class="qnum">${q.kind === "frq" ? `<span class="fhead">Free Response ${esc(q.label || "")} <span class="pts">${fmt(q.points)} point${+q.points === 1 ? "" : "s"}</span></span>` : `Question ${T.i + 1} of ${qs.length}`}</span>
       <span style="display:flex;gap:8px">${annHas(q) ? `<button class="clrmarks" id="clr" title="Remove your highlights, notes, and cross-outs on this question">🧽 Clear my marks</button>` : ""}
       <button class="flag ${T.flags[q.id] ? "on" : ""}" id="flag">${T.flags[q.id] ? "🚩 Marked for review" : "🏳️ Mark for review"}</button></span></div>
     ${T.i === 0 && !T.tipSeen ? `<div class="tip">✏️ Select words to <span class="k">highlight</span> or add a 📝 note · tap ⊘ to cross out a choice</div>` : ""}
@@ -233,8 +250,10 @@ function render() {
     ${q.kind === "mc" ? `<div class="choices">${q.choices.map((c, k) => { const out = annOut(q.id).includes(c.id); return `<div class="crow ${out ? "out" : ""}">
       <button class="choice ${v === c.id ? "sel" : ""}" data-c="${esc(c.id)}"><span class="lt">${letters[k]}</span><span class="ctext">${c.html}</span></button>
       <button class="elim" data-elim="${esc(c.id)}" title="${out ? "Undo cross-out" : "Cross out this choice"}" aria-label="${out ? "Undo cross-out" : "Cross out this choice"}">${out ? "↺" : "⊘"}</button></div>`; }).join("")}</div>`
+      : q.kind === "frq" ? frqHTML(q, v || {})
       : `<input class="num" id="num" inputmode="decimal" autocomplete="off" value="${esc(v ?? "")}"> ${esc(q.suffix || "")}`}
   </div>`;
+  if (q.kind === "frq") frqWire(q);
   app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
     if (annOut(q.id).includes(b.dataset.c)) annToggleOut(q.id, b.dataset.c, true);   // picking a crossed-out choice brings it back
     answer(q.id, v === b.dataset.c ? null : b.dataset.c); });
@@ -251,7 +270,7 @@ function navbar() {
   const st = T.st, qs = st.questions, onReview = T.i === qs.length;
   document.getElementById("navbar").innerHTML = `<div class="nav">
     <button class="btn alt" id="prev" ${T.i === 0 || !st.allow_back ? "disabled" : ""}>← Back</button>
-    <div class="mid">${qs.map((q, k) => `<button class="dot ${st.answers[q.id] != null ? "ans" : ""} ${k === T.i ? "cur" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back && k < T.i ? "disabled" : ""}>${k + 1}</button>`).join("")}</div>
+    <div class="mid">${qs.map((q, k) => `<button class="dot ${st.answers[q.id] != null ? "ans" : ""} ${k === T.i ? "cur" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back && k < T.i ? "disabled" : ""}>${qlab(q, k)}</button>`).join("")}</div>
     ${onReview ? `<button class="btn go" id="sub">Submit test</button>` : `<button class="btn" id="next">${T.i === qs.length - 1 ? "Review →" : "Next →"}</button>`}
   </div>`;
   const go = k => { T.i = k; render(); };
@@ -264,10 +283,55 @@ function reviewScreen() {
   const st = T.st, qs = st.questions, blank = qs.filter(q => st.answers[q.id] == null).length, flagged = qs.filter(q => T.flags[q.id]).length;
   app.innerHTML = `<div class="card review"><h1>Check your work</h1>
     <p>${qs.length - blank} of ${qs.length} answered.${blank ? ` <b class="err">${blank} unanswered.</b>` : ""}${flagged ? ` ${flagged} marked for review 🚩.` : ""}</p>
-    <div class="rgrid">${qs.map((q, k) => `<button class="${st.answers[q.id] != null ? "ans" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back ? "disabled" : ""}>${k + 1}</button>`).join("")}</div>
+    <div class="rgrid">${qs.map((q, k) => `<button class="${st.answers[q.id] != null ? "ans" : ""} ${T.flags[q.id] ? "flg" : ""}" data-go="${k}" ${!st.allow_back ? "disabled" : ""}>${qlab(q, k)}</button>`).join("")}</div>
     <p class="muted">Click a number to go back to it. When you're finished, click <b>Submit test</b>. You can't change answers after you submit.</p></div>`;
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { T.i = +b.dataset.go; render(); });
   navbar();
+}
+
+// ---------------- free response: answer boxes ----------------
+const frqIds = new Set();
+const qlab = (q, k) => q.kind === "frq" && q.label ? esc(q.label.replace(/[()]/g, "")) : k + 1;
+const SYMS = ["μ", "σ", "x̄", "p̂", "ŷ", "√", "²", "^", "≈", "≤", "≥", "≠", "×", "÷", "−", "→", "|"];
+function frqHTML(q, v) {
+  const f = (q.spec && q.spec.fields) || [];
+  return f.map(x => {
+    if (x.type === "text") return `<div class="ff"><label for="f_${esc(x.id)}">${esc(x.label || "Your answer")}</label>
+      <div class="syms" data-for="f_${esc(x.id)}">${SYMS.map(c => `<button type="button" data-sym="${esc(c)}" title="Insert ${esc(c)}">${esc(c)}</button>`).join("")}</div>
+      <textarea class="fta" id="f_${esc(x.id)}" data-f="${esc(x.id)}" rows="${+x.rows || 4}" maxlength="3000" spellcheck="true">${esc(v[x.id] || "")}</textarea></div>`;
+    if (x.type === "num") return `<div class="ff fnum"><label for="f_${esc(x.id)}">${esc(x.label || "Answer")}</label>
+      <input class="num" id="f_${esc(x.id)}" data-f="${esc(x.id)}" autocomplete="off" maxlength="40" value="${esc(v[x.id] || "")}"> ${esc(x.suffix || "")}</div>`;
+    if (x.type === "choice") return `<div class="ff"><span class="fl">${esc(x.label || "")}</span><div class="fch">${(x.options || []).map(o =>
+      `<button type="button" data-fc="${esc(x.id)}" data-v="${esc(o)}" class="${v[x.id] === o ? "sel" : ""}">${esc(o)}</button>`).join("")}</div></div>`;
+    if (x.type === "table") return `<div class="ff"><table class="grid ftab"><tr>${(x.head || []).map(h => `<th>${esc(h)}</th>`).join("")}</tr>
+      <tr><th>${esc(x.label || "")}</th>${(x.ids || []).map(id => `<td><input data-f="${esc(id)}" autocomplete="off" maxlength="20" aria-label="${esc(x.label || "")} for x = ${esc((x.head || [])[1 + x.ids.indexOf(id)] || "")}" value="${esc(v[id] || "")}"></td>`).join("")}</tr></table></div>`;
+    return "";
+  }).join("");
+}
+function frqSet(q, fid, val) {
+  const o = Object.assign({}, T.st.answers[q.id] || {});
+  if (val && String(val).trim()) o[fid] = String(val); else delete o[fid];
+  answer(q.id, Object.keys(o).length ? o : null, true);
+}
+function frqWire(q) {
+  frqIds.add(q.id);
+  let last = null;
+  app.querySelectorAll("[data-f]").forEach(el => { el.oninput = () => frqSet(q, el.dataset.f, el.value); el.onfocus = () => { last = el; }; });
+  app.querySelectorAll("[data-fc]").forEach(b => b.onclick = () => {
+    const on = !b.classList.contains("sel");
+    app.querySelectorAll(`[data-fc="${CSS.escape(b.dataset.fc)}"]`).forEach(x => x.classList.remove("sel"));
+    b.classList.toggle("sel", on); frqSet(q, b.dataset.fc, on ? b.dataset.v : null);
+  });
+  app.querySelectorAll("[data-sym]").forEach(b => {
+    b.onmousedown = e => e.preventDefault();          // keep the cursor in the box
+    b.onclick = () => {
+      const ta = document.getElementById(b.parentNode.dataset.for); if (!ta) return;
+      const a = ta.selectionStart ?? ta.value.length, z = ta.selectionEnd ?? a;
+      ta.value = ta.value.slice(0, a) + b.dataset.sym + ta.value.slice(z);
+      ta.focus(); ta.selectionStart = ta.selectionEnd = a + b.dataset.sym.length;
+      frqSet(q, ta.dataset.f, ta.value);
+    };
+  });
 }
 
 // ---------------- saving answers (retries if the Wi-Fi drops) ----------------
@@ -283,7 +347,7 @@ async function flush() {
   const s = document.getElementById("save"); s.textContent = "Saving…";
   for (const qid of ids) {
     const val = T.pending[qid];
-    try { await rpc("tm_answer", { p_token: T.token, p_test: T.test, p_q: qid, p_value: val }); if (T.pending[qid] === val) delete T.pending[qid]; }
+    try { await rpc("tm_answer", { p_token: T.token, p_test: T.test, p_q: qid, p_value: frqIds.has(qid) ? JSON.stringify(val || {}) : val }); if (T.pending[qid] === val) delete T.pending[qid]; }
     catch (e) {
       if (e.offline) { s.textContent = "⚠️ Offline: answers will save when Wi-Fi is back"; setTimeout(flush, 4000); return; }
       if (/PAUSED/.test(e.message)) { setLock(true); return; }
@@ -345,7 +409,7 @@ async function leaving(kind, detail) {
 document.addEventListener("fullscreenchange", () => { if (!fsOn()) leaving("exit_fullscreen", "left full screen"); });
 document.addEventListener("webkitfullscreenchange", () => { if (!fsOn()) leaving("exit_fullscreen", "left full screen"); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leaving("hidden", "switched tabs or windows"); });
-["copy", "cut", "paste"].forEach(k => document.addEventListener(k, e => { if (T.st && T.st.status === "active" && !e.target.closest("input")) { e.preventDefault(); } }));
+["copy", "cut", "paste"].forEach(k => document.addEventListener(k, e => { if (T.st && T.st.status === "active" && !e.target.closest("input,textarea")) { e.preventDefault(); } }));
 document.addEventListener("contextmenu", e => { if (T.st && T.st.status !== "submitted") e.preventDefault(); });
 window.addEventListener("beforeprint", () => { if (T.st && T.st.status === "active") rpc("tm_event", { p_token: T.token, p_test: T.test, p_kind: "print", p_detail: "" }).catch(() => {}); });
 window.addEventListener("beforeunload", e => { if (T.st && T.st.status !== "submitted" && !T.submitting) { e.preventDefault(); e.returnValue = ""; } });
