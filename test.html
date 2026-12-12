@@ -303,6 +303,9 @@ function frqHTML(q, v) {
       <input class="num" id="f_${esc(x.id)}" data-f="${esc(x.id)}" autocomplete="off" maxlength="40" value="${esc(v[x.id] || "")}"> ${esc(x.suffix || "")}</div>`;
     if (x.type === "choice") return `<div class="ff"><span class="fl">${esc(x.label || "")}</span><div class="fch">${(x.options || []).map(o =>
       `<button type="button" data-fc="${esc(x.id)}" data-v="${esc(o)}" class="${v[x.id] === o ? "sel" : ""}">${esc(o)}</button>`).join("")}</div></div>`;
+    if (x.type === "checks") { const on = String(v[x.id] || "").split(", ");
+      return `<div class="ff"><span class="fl">${esc(x.label || "")}</span><div class="fch">${(x.options || []).map(o =>
+      `<button type="button" data-fk="${esc(x.id)}" data-v="${esc(o)}" class="${on.includes(o) ? "sel" : ""}" aria-pressed="${on.includes(o)}"><span class="bx">${on.includes(o) ? "☑" : "☐"}</span> ${esc(o)}</button>`).join("")}</div></div>`; }
     if (x.type === "table") return `<div class="ff"><table class="grid ftab"><tr>${(x.head || []).map(h => `<th>${esc(h)}</th>`).join("")}</tr>
       <tr><th>${esc(x.label || "")}</th>${(x.ids || []).map(id => `<td><input data-f="${esc(id)}" autocomplete="off" maxlength="20" aria-label="${esc(x.label || "")} for x = ${esc((x.head || [])[1 + x.ids.indexOf(id)] || "")}" value="${esc(v[id] || "")}"></td>`).join("")}</tr></table></div>`;
     return "";
@@ -321,6 +324,14 @@ function frqWire(q) {
     const on = !b.classList.contains("sel");
     app.querySelectorAll(`[data-fc="${CSS.escape(b.dataset.fc)}"]`).forEach(x => x.classList.remove("sel"));
     b.classList.toggle("sel", on); frqSet(q, b.dataset.fc, on ? b.dataset.v : null);
+  });
+  app.querySelectorAll("[data-fk]").forEach(b => b.onclick = () => {      // check all that apply ("None" clears the rest)
+    const grp = [...app.querySelectorAll(`[data-fk="${CSS.escape(b.dataset.fk)}"]`)], none = x => /^none/i.test(x.dataset.v);
+    const on = !b.classList.contains("sel");
+    if (on) grp.forEach(x => { if (none(b) !== none(x)) x.classList.remove("sel"); });
+    b.classList.toggle("sel", on);
+    grp.forEach(x => { const o = x.classList.contains("sel"); x.querySelector(".bx").textContent = o ? "☑" : "☐"; x.setAttribute("aria-pressed", o); });
+    frqSet(q, b.dataset.fk, grp.filter(x => x.classList.contains("sel")).map(x => x.dataset.v).join(", "));
   });
   app.querySelectorAll("[data-sym]").forEach(b => {
     b.onmousedown = e => e.preventDefault();          // keep the cursor in the box

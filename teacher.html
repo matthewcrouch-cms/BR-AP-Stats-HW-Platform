@@ -1817,6 +1817,7 @@ function tmGradeDraw(t) {
     return fields.map(f => {
       if (f.type === "text") return `<div class="fl">${esc(f.label || "")}</div><div class="tx">${A[f.id] ? hl(f.id, A[f.id]) : `<span class="blank">blank</span>`}</div>`;
       if (f.type === "num") return `<div class="fl">${esc(f.label || "")}</div>${A[f.id] ? `<span class="nv ${numOk(f.id)}">${hl(f.id, A[f.id])}</span> ${esc(f.suffix || "")}` : `<span class="blank">blank</span>`}`;
+      if (f.type === "checks") return `<div class="fl">${esc(f.label || "")}</div>${A[f.id] ? `<span class="nv ${numOk(f.id) || (sg.els.find(e => e.check && e.check.eq && e.check.eq.f === f.id) || {}).ok === true ? "ok" : sg.els.some(e => e.check && e.check.eq && e.check.eq.f === f.id) ? "no" : ""}">${esc(A[f.id])}</span>` : `<span class="blank">none checked</span>`}`;
       if (f.type === "choice") return `<div class="fl">${esc(f.label || "")}</div>${A[f.id] ? `<span class="nv">${esc(A[f.id])}</span>` : `<span class="blank">none picked</span>`}`;
       if (f.type === "table") return `<div class="fl">Table</div><table class="grid" style="border-collapse:collapse"><tr>${(f.head || []).map(h => `<th style="border:1px solid #B9C9D6;padding:3px 10px;background:var(--blue-lt)">${esc(h)}</th>`).join("")}</tr>
         <tr><th style="border:1px solid #B9C9D6;padding:3px 10px">${esc(f.label || "")}</th>${(f.ids || []).map(id => `<td style="border:1px solid #B9C9D6;padding:3px 10px"><span class="nv ${numOk(id)}">${esc(A[id] || "—")}</span></td>`).join("")}</tr></table>`;
