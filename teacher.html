@@ -336,9 +336,9 @@ function render() {
 
 // ---- Navigation: three sections, each with its own pages
 const NAV = [
-  { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["export", "Export to Canvas"]] },
+  { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["schedule", "Homework schedule"], ["export", "Export to Canvas"]] },
   { k: "tests", l: "📝 Tests", tabs: [["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
-  { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["schedule", "Homework schedule"], ["backup", "💾 Backup"]] },
+  { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["backup", "💾 Backup"]] },
 ];
 const tabKey = () => S.tab === "tests" ? "tests:" + (S.tmSub || "live") : S.tab;
 const navSec = () => NAV.find(n => n.tabs.some(([k]) => k === tabKey())) || NAV[0];
