@@ -90,6 +90,10 @@
   .tabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin:0 0 18px}
   .tabs button{background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 16px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
   .tabs button.on{color:var(--blue-dk);border-bottom-color:var(--orange)}
+  .subtabs{display:flex;gap:6px;margin:-4px 0 18px;flex-wrap:wrap}
+  .subtabs button{background:#fff;border:1.5px solid var(--line);border-radius:99px;padding:6px 16px;font:inherit;font-weight:700;font-size:.92rem;color:var(--muted);cursor:pointer}
+  .subtabs button.on{background:var(--blue-lt);border-color:var(--blue);color:var(--blue-dk)}
+  .subtabs .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--orange);margin-left:6px;vertical-align:1px}
   .corrline{display:block;margin:0 0 16px;padding:10px 14px;border-radius:12px;background:var(--orange-lt);color:#9A3D00;font-weight:700;text-decoration:none;border:1.5px solid var(--orange)}
   .corrline:hover{text-decoration:underline}
   .tcard{text-decoration:none;color:inherit;display:flex;align-items:center;gap:14px} .tcard .main{flex:1}
@@ -476,6 +480,7 @@ async function showList() {
   who.innerHTML = `<span>${esc(d.name)}${d.is_test ? "" : ` · ${esc(d.section)}`}</span><button class="linkbtn" id="lo">Log out</button>`;
   document.getElementById("lo").onclick = logout;
   if (location.hash === "#corrections") return showCorrections();
+  if (location.hash === "#tests" || location.hash === "#assessments") return showTests();
   app.innerHTML = `
     ${d.is_test ? `<div class="banner">Teacher preview: you're the hidden Test Student. Every assignment is open, and nothing here counts.</div>` : ""}
     ${tabsHTML("hw")}
@@ -491,15 +496,47 @@ async function showList() {
   corrReminder();
 }
 
-// ---------------- TABS: Homework | Test corrections ----------------
+// ---------------- TABS: Homework | Assessments (Tests · Test corrections) ----------------
 function tabsHTML(on) {
-  return `<div class="tabs"><button data-tab="hw" class="${on === "hw" ? "on" : ""}">Homework</button><button data-tab="corr" class="${on === "corr" ? "on" : ""}">Test corrections</button></div>`;
+  const asm = on === "tests" || on === "corr";
+  return `<div class="tabs"><button data-tab="hw" class="${on === "hw" ? "on" : ""}">Homework</button><button data-tab="asm" class="${asm ? "on" : ""}">Assessments</button></div>`
+    + (asm ? `<div class="subtabs"><button data-tab="tests" class="${on === "tests" ? "on" : ""}">Tests</button><button data-tab="corr" class="${on === "corr" ? "on" : ""}">Test corrections</button></div>` : "");
 }
 function wireTabs() {
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
-    if (b.dataset.tab === "corr") { history.replaceState(null, "", "#corrections"); showCorrections(); }
+    const t = b.dataset.tab === "asm" ? (state.asmLast || "tests") : b.dataset.tab;
+    if (t === "corr") { state.asmLast = "corr"; history.replaceState(null, "", "#corrections"); showCorrections(); }
+    else if (t === "tests") { state.asmLast = "tests"; history.replaceState(null, "", "#tests"); showTests(); }
     else { history.replaceState(null, "", location.pathname + location.search); showList(); }
   });
+}
+
+// The Tests tab: tests open for your class now, ones you've started, and ones you've finished
+async function showTests() {
+  const d = state.me;
+  app.innerHTML = `${tabsHTML("tests")}<h1>Tests</h1><div class="center">Loading…</div>`;
+  wireTabs();
+  let r; try { r = await rpc("tm_student_home", { p_token: state.token }); }
+  catch (e) { const c = app.querySelector(".center"); if (c) c.outerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const ts = r.tests || [];
+  const now = ts.filter(t => t.status !== "submitted" && (t.open || t.status === "active" || t.status === "paused"));
+  const done = ts.filter(t => t.status === "submitted");
+  const card = t => {
+    const going = t.status === "active" || t.status === "paused";
+    if (t.status === "submitted") return `<div class="acard tcard" aria-disabled="true"><div class="main"><div class="title">${esc(t.title)} <span class="chip ok">Submitted</span></div>
+        <div class="meta">${t.released ? "Your score has been released." : "Your score will show here once your teacher releases it."}</div></div>
+        ${t.released ? `<div class="score"><b>${+(+t.score).toFixed(2)}</b><small>out of ${+(+t.possible).toFixed(2)}</small></div>` : ""}</div>`;
+    return `<a class="acard tcard" href="test.html"><div class="main"><div class="title">${esc(t.title)} ${going ? `<span class="chip late">In progress</span>` : `<span class="chip open">Open now</span>`}</div>
+        <div class="meta">${t.minutes} minutes · full screen · your answers save as you go</div></div><span class="btn">${going ? "Resume" : "Start"}</span></a>`;
+  };
+  app.innerHTML = `${d && d.is_test ? `<div class="banner">Teacher preview: you're the hidden Test Student.</div>` : ""}
+    ${tabsHTML("tests")}
+    <h1>Tests</h1>
+    <p class="sub">Tests and quizzes open here when your teacher starts them in class. They run in full screen, and leaving full screen pauses your test until your teacher unlocks it.</p>
+    ${now.length ? `<h2 class="lhead">Open now</h2><div class="alist">${now.map(card).join("")}</div>`
+                 : `<div class="banner info">No tests are open for your class right now. When your teacher opens one in class, it shows up here.</div>`}
+    ${done.length ? `<h2 class="lhead">Finished</h2><div class="alist">${done.map(card).join("")}</div>` : ""}`;
+  wireTabs();
 }
 const corrChip = (t) => t.status === "complete" ? `<span class="chip ok">Complete · 15 points</span>`
   : !t.open ? `<span class="chip closed">Closed</span>`
@@ -509,16 +546,20 @@ const corrChip = (t) => t.status === "complete" ? `<span class="chip ok">Complet
 
 // One-line reminder on the Homework tab while corrections are open and not finished
 async function corrReminder() {
-  let h; try { h = await rpc("apc_student_home", { p_token: state.token }); } catch (e) { return; }
+  const [h, tm] = await Promise.all([rpc("apc_student_home", { p_token: state.token }).catch(() => null), rpc("tm_student_home", { p_token: state.token }).catch(() => null)]);
   const open = ((h && h.tests) || []).filter(t => t.status !== "complete");
-  const el = document.getElementById("corrline"); if (!open.length || !el) return;
-  el.innerHTML = `<a class="corrline" href="#corrections">📝 ${esc(open.length > 1 ? "Test" : open[0].title)} corrections are open: earn 15 points back →</a>`;
-  el.querySelector("a").onclick = e => { e.preventDefault(); history.replaceState(null, "", "#corrections"); showCorrections(); };
+  const live = ((tm && tm.tests) || []).filter(t => t.status !== "submitted" && (t.open || t.status === "active" || t.status === "paused"));
+  const el = document.getElementById("corrline"); if ((!open.length && !live.length) || !el) return;
+  el.innerHTML = (live.length ? `<a class="corrline" href="#tests" data-go="tests">🔴 ${esc(live.length > 1 ? "A test" : live[0].title)} is open now →</a>` : "")
+    + (open.length ? `<a class="corrline" href="#corrections" data-go="corr">📝 ${esc(open.length > 1 ? "Test" : open[0].title)} corrections are open: earn 15 points back →</a>` : "");
+  el.querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault();
+    if (a.dataset.go === "tests") { history.replaceState(null, "", "#tests"); showTests(); } else { history.replaceState(null, "", "#corrections"); showCorrections(); } });
 }
 
 // The Test corrections tab: open ones first, then finished and closed ones
 async function showCorrections() {
   const d = state.me;
+  state.asmLast = "corr";
   app.innerHTML = `${tabsHTML("corr")}<h1>Test corrections</h1><div class="center">Loading…</div>`;
   wireTabs();
   let r; try { r = await rpc("apc_student_all", { p_token: state.token }); }
