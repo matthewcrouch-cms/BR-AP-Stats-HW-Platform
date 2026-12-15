@@ -1731,7 +1731,8 @@ function tmLive(t) {
           <button class="btn warn" data-w="end_all">End test &amp; submit everyone</button>`
         : `<span class="tmst ns" style="font-size:.95rem">Closed for ${esc(w.label)}</span><button class="btn" data-w="open">▶ Open test for ${esc(w.label)}</button>`}
       <span style="margin-left:auto" class="mutedtxt">Unlock code</span><span class="tmcode">${esc(w.code || "----")}</span><button class="btn alt sm" data-w="new_code" title="Make a new code">↻</button>
-      ${(t.versions || []).length > 1 ? `<label class="mutedtxt">Questions <select id="tmver">
+      ${(t.versions || []).length > 2 ? `<span class="mutedtxt" title="All the questions share one data set, so each student gets one random version (${t.versions.length} in all) for the whole test">Questions: one random data set per student</span>`
+      : (t.versions || []).length > 1 ? `<label class="mutedtxt">Questions <select id="tmver">
         <option value="mix" ${w.version === "mix" ? "selected" : ""}>Mixed A/B (random per question)</option>
         ${t.versions.map(v => `<option value="${esc(v)}" ${w.version === v ? "selected" : ""}>Version ${esc(v)} only</option>`).join("")}</select></label>` : ""}
       <label class="mutedtxt">Minutes <input type="number" id="tmmin" min="1" max="300" value="${w.minutes || ""}" placeholder="${t.minutes}" style="width:70px"></label>
@@ -2013,7 +2014,12 @@ async function tmQuestions(t) {
 }
 function tmQuestionsDraw(t) {
   const d = S.tmQd, body = document.getElementById("tmbody"); if (!body) return;
-  const Q = d.questions, vers = [...new Set(Q.map(q => q.version))].sort();
+  const Q = d.questions, allV = [...new Set(Q.map(q => q.version))].sort();
+  // many versions (one data set per student): show one version at a time instead of 24 columns
+  if (allV.length > 2 && !allV.includes(S.tmQv)) S.tmQv = allV[0];
+  const vers = allV.length > 2 ? [S.tmQv] : allV;
+  const vPick = allV.length > 2 ? `<div class="card"><label><b>Data set (version)</b> <select id="tmqv">${allV.map(v => `<option value="${esc(v)}" ${v === S.tmQv ? "selected" : ""}>Version ${esc(v)}</option>`).join("")}</select></label>
+      <span class="mutedtxt">Each student gets one of these ${allV.length} versions for the whole test. Edits and removals apply to the version shown.</span></div>` : "";
   const slots = [...new Set(Q.map(q => q.sort))].sort((a, b) => a - b);
   const took = q => d.attempts.filter(a => (a.qids || []).includes(q.id)).length;
   const firstInGrp = q => !Q.some(x => x.grp && x.grp === q.grp && x.version === q.version && x.sort < q.sort && x.context === q.context);
@@ -2031,7 +2037,7 @@ function tmQuestionsDraw(t) {
         : `<p><b>Answer:</b> ${esc(JSON.stringify(q.answer))}</p>`}</div>` : `<div class="tmq mutedtxt">No version here.</div>`;
   const slotRm = list => { const live = list.filter(q => !q.removed); return list.length > 1 && live.length > 1 ? `<button class="btn warn sm" data-qrmall="${esc(live.map(q => q.id).join(","))}">🚫 Remove all versions</button>` : ""; };
   const nRm = Q.filter(q => q.removed).length;
-  body.innerHTML = `<div class="card"><p style="margin:0 0 6px">${vers.length > 1
+  body.innerHTML = vPick + `<div class="card"><p style="margin:0 0 6px">${vers.length > 1
       ? `Each question slot has a Version ${vers.join(" and ")}. With <b>Mixed</b> (Live tab), each student gets a random version of every slot, and questions that share a table or setup switch together. Students see choices in shuffled order; letters here are the key's letters.`
       : "These are the questions students see, with the key highlighted. Students see choices in shuffled order."}</p>
       <p style="margin:0" class="mutedtxt"><b>✏️ Edit</b> to fix wording, choices, the key, points, or FRQ rubric lines. <b>🚫 Remove</b> throws a question out: students stop seeing it, it no longer counts toward anyone's score or the points possible, and answers are kept so you can restore it.
@@ -2042,6 +2048,7 @@ function tmQuestionsDraw(t) {
       return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 10px">Question ${n}</h2>${slotRm(mv.filter(Boolean))}</div>
       <div class="tmqgrid" style="--nv:${vers.length}">${mv.map(card).join("")}</div></div>`; }).join("")}`;
   const edit = async (id, changes) => { await rpc("tm_teacher_edit", { p_password: S.pw, p_q: id, p_changes: JSON.stringify(changes) }); };
+  const qv = document.getElementById("tmqv"); if (qv) qv.onchange = () => { S.tmQv = qv.value; tmQuestionsDraw(t); };
   const reload = async () => { const y = window.scrollY; await renderTests(); window.scrollTo(0, y); };     // also refreshes the test's question count and points
   const rmMsg = list => { const n = list.reduce((p, q) => p + took(q), 0);
     return `Remove ${list.length > 1 ? "all versions of " : ""}${list[0].kind === "frq" ? "Free Response " + list[0].label : "Question " + list[0].sort}${list.length === 1 && vers.length > 1 ? ` (Version ${list[0].version})` : ""} from the test?\n\n`
