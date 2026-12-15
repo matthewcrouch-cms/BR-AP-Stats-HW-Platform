@@ -267,8 +267,11 @@ function feedbackView(idx) {
   const part = isMC ? null : key.slice(4);
   const fb = isMC ? null : c.frq.feedback[S.prog.version][part];
   const label = isMC ? `Multiple choice ${mc.q}` : `Free response ${part}` + ((c.frq.versions || ["A", "B"]).length > 1 ? ` (Version ${S.prog.version})` : "");
+  let first = true;   // first draw of this question: use only its own saved reflection
   const draw = () => {
-    const reflect = (document.getElementById("reflect") || {}).value ?? saved.reflection ?? "";
+    const box = document.getElementById("reflect");
+    const reflect = first || !box ? (saved.reflection || "") : box.value;
+    first = false;
     let feedback = "";
     if (isMC && st.choice) {
       feedback = st.choice === "-" ? `<div class="warnbox"><b>You left this one blank.</b> Read the approach below.</div>`
