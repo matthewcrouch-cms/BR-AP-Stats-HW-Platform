@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Hubs · AP Statistics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --blue:#4b9cd3; --blue2:#3a87c0; --navy:#1f3f66; --navy2:#13294a; --orange:#f56600; --ink:#13294a; --bg:#f3f7fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'DM Sans', system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 56px; }
+  header { background: linear-gradient(135deg, #5aa9dd, var(--blue2)); color:#fff; border-radius:22px; border-bottom:10px solid var(--orange);
+           padding: 30px 32px; position:relative; overflow:hidden; }
+  header .tag { font-size:12px; letter-spacing:3px; font-weight:700; color:var(--navy2); }
+  header h1 { margin:4px 0 6px; font-size:40px; font-weight:800; line-height:1.05; }
+  header p { margin:0; font-size:17px; opacity:.95; }
+  header svg { position:absolute; right:0; top:0; opacity:.12; }
+  h2 { font-size:13px; letter-spacing:3px; font-weight:700; color:#5b6b7c; margin:34px 0 12px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:16px; }
+  a.card { display:flex; align-items:center; gap:16px; text-decoration:none; color:#fff; border-radius:18px; padding:22px 22px 26px;
+           background: linear-gradient(135deg, var(--navy), var(--navy2)); border-bottom:8px solid var(--orange);
+           transition: transform .15s ease, box-shadow .15s ease; min-height:130px; }
+  a.card:hover, a.card:focus-visible { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(19,41,74,.25); outline:none; }
+  a.card:focus-visible { box-shadow: 0 0 0 4px var(--orange); }
+  .badge { flex:0 0 68px; height:68px; border-radius:50%; background:rgba(255,255,255,.16); display:flex; align-items:center; justify-content:center;
+           font-weight:800; font-size:22px; }
+  .card .t { font-size:11px; letter-spacing:2.5px; font-weight:700; color:var(--orange); }
+  .card .n { font-size:24px; font-weight:800; line-height:1.1; margin-top:3px; }
+  .card .d { font-size:15px; opacity:.9; margin-top:5px; }
+  a.card.featured { background: linear-gradient(135deg, #ff7a1a, #e05a00); border-bottom-color: var(--blue); min-height:150px; }
+  a.card.featured .t { color: var(--navy2); }
+  a.card.featured .n { font-size:30px; }
+  a.card.featured .badge { background: rgba(255,255,255,.22); }
+  .go { margin-left:auto; flex:0 0 auto; background:var(--navy2); border-radius:30px; padding:10px 20px; font-weight:700; font-size:16px; }
+  footer { margin-top:36px; text-align:center; color:#5b6b7c; font-size:14px; }
+  @media (max-width: 560px) { header h1 { font-size:32px; } .go { display:none; } a.card.featured .n { font-size:24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg width="420" height="200" viewBox="0 0 420 200" aria-hidden="true">
+      <g fill="#fff"><circle cx="60" cy="170" r="7"/><circle cx="100" cy="150" r="7"/><circle cx="140" cy="155" r="7"/><circle cx="180" cy="120" r="7"/><circle cx="220" cy="110" r="7"/><circle cx="260" cy="90" r="7"/><circle cx="300" cy="80" r="7"/><circle cx="340" cy="50" r="7"/><circle cx="380" cy="40" r="7"/></g>
+      <line x1="40" y1="185" x2="420" y2="25" stroke="#fff" stroke-width="5"/>
+    </svg>
+    <div class="tag">AP STATISTICS · MR. CROUCH</div>
+    <h1>Study Hubs</h1>
+    <p>Concept review and practice for every quiz and test. Pick a hub to start studying.</p>
+  </header>
+
+  <h2>HAPPENING NOW</h2>
+  <div class="grid" style="grid-template-columns:1fr">
+    <a class="card featured" href="https://matthewcrouch-cms.github.io/APStats-MidtermReviewHub/" target="_blank" rel="noopener">
+      <div class="badge" aria-hidden="true">★</div>
+      <div><div class="t">MIDTERM REVIEW</div><div class="n">Midterm Study Hub</div><div class="d">Units 1, 2 &amp; 5</div></div>
+      <div class="go">Start reviewing &rarr;</div>
+    </a>
+  </div>
+
+  <h2>UNIT STUDY HUBS</h2>
+  <div class="grid">
+    <a class="card" href="https://matthewcrouch-cms.github.io/APStatsUnit1aStudyHub/" target="_blank" rel="noopener">
+      <div class="badge" aria-hidden="true">1a</div>
+      <div><div class="t">STUDY HUB</div><div class="n">Unit 1a</div><div class="d">Exploring One-Variable Data</div></div>
+    </a>
+    <a class="card" href="https://matthewcrouch-cms.github.io/APStatsUnit1bStudyHub/" target="_blank" rel="noopener">
+      <div class="badge" aria-hidden="true">1b</div>
+      <div><div class="t">STUDY HUB</div><div class="n">Unit 1b</div><div class="d">Collecting Data</div></div>
+    </a>
+    <a class="card" href="https://matthewcrouch-cms.github.io/Unit-2a-Review/" target="_blank" rel="noopener">
+      <div class="badge" aria-hidden="true">2a</div>
+      <div><div class="t">STUDY HUB</div><div class="n">Unit 2a</div><div class="d">Probability</div></div>
+    </a>
+    <a class="card" href="https://matthewcrouch-cms.github.io/AP-Stats-Unit-5-Study-Hub/" target="_blank" rel="noopener">
+      <div class="badge" aria-hidden="true">5</div>
+      <div><div class="t">STUDY HUB</div><div class="n">Unit 5</div><div class="d">Regression Analysis</div></div>
+    </a>
+  </div>
+
+  <footer>Go Wolves! 🐺</footer>
+</div>
+</body>
+</html>
