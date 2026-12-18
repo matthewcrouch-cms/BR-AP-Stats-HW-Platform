@@ -2293,13 +2293,13 @@ function tmQuestionsDraw(t) {
     ${slots.map(n => { const fv = Q.filter(q => q.sort === n && q.kind === "frq").sort((a, b) => a.version.localeCompare(b.version));
       if (fv.length) return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 10px">Free Response ${esc(fv[0].label)}</h2>${slotRm(fv)}</div><div class="tmqgrid" style="--nv:${fv.length}">${fv.map(frqCard).join("")}</div></div>`;
       const mv = vers.map(v => Q.find(q => q.sort === n && q.version === v));
-      return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 10px">Question ${n}</h2>${slotRm(mv.filter(Boolean))}</div>
+      return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0 0 10px">Question ${esc((mv.find(Boolean) || {}).label || n)}</h2>${slotRm(mv.filter(Boolean))}</div>
       <div class="tmqgrid" style="--nv:${vers.length}">${mv.map(card).join("")}</div></div>`; }).join("")}`;
   const edit = async (id, changes) => { await rpc("tm_teacher_edit", { p_password: S.pw, p_q: id, p_changes: JSON.stringify(changes) }); };
   const qv = document.getElementById("tmqv"); if (qv) qv.onchange = () => { S.tmQv = qv.value; tmQuestionsDraw(t); };
   const reload = async () => { const y = window.scrollY; await renderTests(); window.scrollTo(0, y); };     // also refreshes the test's question count and points
   const rmMsg = list => { const n = list.reduce((p, q) => p + took(q), 0);
-    return `Remove ${list.length > 1 ? "all versions of " : ""}${list[0].kind === "frq" ? "Free Response " + list[0].label : "Question " + list[0].sort}${list.length === 1 && vers.length > 1 ? ` (Version ${list[0].version})` : ""} from the test?\n\n`
+    return `Remove ${list.length > 1 ? "all versions of " : ""}${list[0].kind === "frq" ? "Free Response " + list[0].label : "Question " + (list[0].label || list[0].sort)}${list.length === 1 && vers.length > 1 ? ` (Version ${list[0].version})` : ""} from the test?\n\n`
       + `Students won't see it${n ? `, and it won't count for the ${n} student${n === 1 ? "" : "s"} who already got it` : ""}. Their answers are kept, and you can restore it anytime.`; };
   body.querySelectorAll("[data-qrm]").forEach(b => b.onclick = async () => { const q = Q.find(x => x.id === b.dataset.qrm);
     if (!confirm(rmMsg([q]))) return; try { await edit(q.id, { removed: true }); await reload(); } catch (e) { alertBox(e.message); } });
@@ -2314,7 +2314,7 @@ function tmEditCard(t, q, Q, edit, reload) {
   const shares = q.context ? Q.filter(x => x.id !== q.id && x.version === q.version && x.context === q.context && (x.grp || x.id) === (q.grp || q.id)) : [];
   const els = ((q.answer || {}).elements || []);
   el.classList.add("editing");
-  el.innerHTML = `<div class="vh">Editing Version ${esc(q.version)}${q.kind === "frq" ? ` · Free Response ${esc(q.label)}` : ` · Question ${q.sort}`}</div>
+  el.innerHTML = `<div class="vh">Editing Version ${esc(q.version)}${q.kind === "frq" ? ` · Free Response ${esc(q.label)}` : ` · Question ${esc(q.label || q.sort)}`}</div>
     ${q.context ? `<div class="edl">Shared setup${shares.length ? ` <span style="text-transform:none;font-weight:600">(also used by ${shares.length} other question${shares.length === 1 ? "" : "s"}; editing it changes all of them)</span>` : ""}</div>
       <div contenteditable="true" class="ctx" id="ed_ctx">${q.context}</div>` : ""}
     <div class="edl">Question</div><div contenteditable="true" id="ed_prompt">${q.prompt}</div>
