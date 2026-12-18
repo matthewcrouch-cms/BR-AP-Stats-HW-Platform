@@ -78,6 +78,8 @@
   @keyframes tmblink{50%{opacity:.55}}
   .tmbar{height:8px;background:#EEF1F4;border-radius:99px;overflow:hidden;min-width:90px} .tmbar i{display:block;height:100%;background:var(--blue)}
   tr.tmpaused td{background:#FFF6F6}
+  .tmtoast{position:fixed;right:18px;bottom:18px;z-index:60;max-width:420px;background:#1F2A33;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600;font-size:.92rem;line-height:1.35}
+  .tmtoast.good{background:#1B5E20}
   .tmdist{display:flex;gap:4px;flex-wrap:wrap} .tmdist span{border:1.5px solid var(--line);border-radius:8px;padding:1px 8px;font-size:.85rem;cursor:pointer;background:#fff}
   .tmdist span.key{border-color:#2E7D32;background:#E8F5E9;color:#2E7D32;font-weight:800}
   .tmqgrid{display:grid;grid-template-columns:repeat(var(--nv,2),minmax(0,1fr));gap:14px;align-items:start}
@@ -329,7 +331,7 @@ function render() {
   };
   document.getElementById("resettest").onclick = resetTest;
   document.getElementById("acct").onclick = account;
-  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; clearInterval(S.tmTimer); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
+  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; clearInterval(S.tmTimer); tmAlertsStop(); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
   clearInterval(S.tmTimer);
   ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup })[S.tab]();
   backupNudge();
@@ -1700,7 +1702,7 @@ async function renderTests() {
   if (!S.tmSub) S.tmSub = "live";
   if (S.tmSub === "grade" && !t.frq) S.tmSub = "results";
   drawNav();
-  if (!S.tmSec || !t.windows.some(w => w.section === S.tmSec)) S.tmSec = (t.windows.find(w => w.is_open) || t.windows[0] || {}).section;
+  if (!S.tmSec || (S.tmSec !== "all" && !t.windows.some(w => w.section === S.tmSec))) S.tmSec = (t.windows.find(w => w.is_open) || t.windows[0] || {}).section;
   app.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:12px"><div><h1 style="margin-bottom:2px">${esc(t.title)}</h1>
       <span class="mutedtxt">${t.frq ? `${t.questions - t.frq} multiple choice + ${t.frq} free-response parts` : `${t.questions} questions`}${t.removed ? ` (${t.removed} removed)` : ""} · ${fmtN(t.possible)} points · ${t.minutes} min${t.allow_back ? "" : " · no going back"}${t.calculator ? " · Desmos on" : ""}
@@ -1737,12 +1739,13 @@ function tmLive(t) {
         ${t.versions.map(v => `<option value="${esc(v)}" ${w.version === v ? "selected" : ""}>Version ${esc(v)} only</option>`).join("")}</select></label>` : ""}
       <label class="mutedtxt">Minutes <input type="number" id="tmmin" min="1" max="300" value="${w.minutes || ""}" placeholder="${t.minutes}" style="width:70px"></label>
     </div><p class="mutedtxt" style="margin:8px 0 0">Students in ${esc(w.label)} see the test once it's open. When a student's test pauses, click <b>Unlock</b> below, or walk over and type the unlock code on their screen.</p></div>`}
-    <div class="card" style="padding:0"><div class="row" style="justify-content:space-between;padding:12px 16px"><b id="tmcount">Loading…</b><span class="mutedtxt" id="tmupd"></span></div>
+    <div class="card" style="padding:0"><div class="row" style="justify-content:space-between;padding:12px 16px"><b id="tmcount">Loading…</b><span class="row" style="gap:10px"><span class="mutedtxt" id="tmupd"></span>${tmAlertsBtn(t)}</span></div>
       <div style="overflow:auto"><table class="t" id="tmtable"></table></div></div>`;
   app.querySelectorAll("[data-tsec]").forEach(b => b.onclick = () => { S.tmSec = b.dataset.tsec; renderTests(); });
   app.querySelectorAll("[data-w]").forEach(b => b.onclick = () => {
     if (b.dataset.w === "end_all" && !confirm(`End the test for ${w.label}? Everyone still working is submitted right now.`)) return;
     tmWin(t, S.tmSec, b.dataset.w); });
+  document.getElementById("tmalert").onclick = () => tmAlertsToggle(t);
   const mi = document.getElementById("tmmin"); if (mi) mi.onchange = () => tmWin(t, S.tmSec, "minutes", mi.value);
   const vs = document.getElementById("tmver"); if (vs) vs.onchange = () => tmWin(t, S.tmSec, "version", vs.value);
   const tbl = document.getElementById("tmtable");
@@ -1768,7 +1771,14 @@ async function tmPoll(t) {
   const order = { paused: 0, active: 1, not_started: 2, submitted: 3 };
   const rows = d.students.slice().sort((a, b) => order[a.status] - order[b.status] || a.last.localeCompare(b.last));
   const c = s => rows.filter(x => x.status === s).length;
-  document.getElementById("tmcount").innerHTML = `${c("submitted")} submitted · ${c("active")} working · ${c("paused") ? `<span style="color:#C62828">${c("paused")} paused</span> · ` : ""}${c("not_started")} not started`;
+  document.getElementById("tmcount").innerHTML = `${c("submitted")} submitted · ${c("active")} working · ${c("paused") ? `<span style="color:#C62828">${c("paused")} paused</span> · ` : ""}${c("not_started")} not started${c("paused") > 1 ? ` <button class="btn sm" id="tmunall" style="margin-left:8px">🔓 Unlock all ${c("paused")}</button>` : ""}`;
+  const ua = document.getElementById("tmunall");
+  if (ua) ua.onclick = async () => {
+    const ps = rows.filter(x => x.status === "paused");
+    if (!confirm(`Unlock all ${ps.length} paused students?\n\n${ps.map(x => x.first + " " + x.last).join(", ")}`)) return;
+    ua.disabled = true; ua.textContent = "Unlocking…";
+    for (const x of ps) { try { await rpc("tm_teacher_attempt", { p_password: S.pw, p_attempt: x.attempt, p_action: "unlock", p_value: null }); } catch (e) {} }
+    tmPoll(t); };
   document.getElementById("tmupd").textContent = "Live · updated " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   tbl.innerHTML = `<thead><tr><th>Student</th>${S.tmSec === "all" ? "<th>Sec</th>" : ""}<th>Status</th><th>Progress</th><th>Time left</th><th>Flags</th><th></th></tr></thead><tbody>${rows.map(x => {
     const brk = (x.events || []).filter(e => e.kind === "break" || e.kind === "break_end").pop();
@@ -1791,6 +1801,64 @@ async function tmPoll(t) {
         ${x.status === "submitted" ? `<button class="btn alt sm" data-a="reopen" data-id="${x.attempt}">Reopen</button>` : ""}
         ${x.attempt ? `<button class="btn warn sm" data-a="reset" data-id="${x.attempt}" title="Erase this attempt">Reset</button>` : ""}
       </div></td></tr>`; }).join("") || `<tr><td colspan="7" class="mutedtxt" style="padding:16px">No students in this class.</td></tr>`}</tbody>`;
+}
+
+// ---- Lockout alerts: a laptop notification and the tab title (no sound) when a student's test pauses.
+// Runs on a Web Worker timer so it keeps checking while the dashboard is in the background or on another dashboard tab.
+const TMW = { on: false, test: null, name: "", seen: new Set(), first: true, worker: null, title: null };
+function tmToast(msg, good) {
+  document.querySelectorAll(".tmtoast").forEach(x => x.remove());
+  const d = document.createElement("div"); d.className = "tmtoast" + (good ? " good" : ""); d.textContent = msg;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 6000);
+}
+function tmAlertsBtn(t) {
+  const on = TMW.on && TMW.test === t.id;
+  const blocked = on && !("Notification" in window && Notification.permission === "granted");
+  return `<button class="btn ${on ? "" : "alt"} sm" id="tmalert" title="${on ? "Click to turn off" : "Get a notification on this laptop when a student is locked out (no sound)"}">${on ? "🔔 Lockout alerts on" : "🔕 Turn on lockout alerts"}</button>`
+    + (blocked ? `<span class="mutedtxt" style="font-size:.8rem" title="Allow notifications for this site in the browser's address bar to get pop-ups">Pop-ups blocked: watch the tab title</span>` : "");
+}
+async function tmAlertsToggle(t) {
+  if (TMW.on && TMW.test === t.id) { tmAlertsStop(); tmToast("Lockout alerts are off."); renderTests(); return; }
+  if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} }
+  Object.assign(TMW, { on: true, test: t.id, name: t.title, seen: new Set(), first: true, title: TMW.title || document.title });
+  if (!TMW.worker) {
+    const src = "let h; onmessage = e => { clearInterval(h); if (e.data) h = setInterval(() => postMessage(1), e.data); };";
+    TMW.worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    TMW.worker.onmessage = tmWatch;
+  }
+  TMW.worker.postMessage(5000); tmWatch();
+  const ok = "Notification" in window && Notification.permission === "granted";
+  tmToast(ok ? "Lockout alerts are on. Keep this dashboard open; it can be in the background."
+             : "Lockout alerts are on, but this browser blocks pop-up notifications. The tab title will show who is locked out.", true);
+  renderTests();
+}
+function tmAlertsStop() { TMW.on = false; if (TMW.worker) TMW.worker.postMessage(0); if (TMW.title) document.title = TMW.title; }
+async function tmWatch() {
+  if (!TMW.on || !S.pw) return;
+  let d; try { d = await rpc("tm_teacher_live", { p_password: S.pw, p_test: TMW.test, p_section: "all" }); } catch (e) { return; }
+  const paused = d.students.filter(x => x.status === "paused"), key = x => x.attempt + "|" + x.paused_at;
+  const fresh = paused.filter(x => !TMW.seen.has(key(x)));
+  TMW.seen = new Set(paused.map(key));
+  if (fresh.length && !TMW.first) tmNotify(fresh, paused.length);
+  TMW.first = false;
+  document.title = paused.length ? `⏸ ${paused.length} locked out · ${TMW.title}` : TMW.title;
+  const tt = (S.tm || []).find(x => x.id === TMW.test);
+  if (fresh.length && tt && S.tab === "tests" && S.tmSub === "live" && S.tmT === TMW.test && document.getElementById("tmtable")) tmPoll(tt);
+}
+function tmNotify(fresh, total) {
+  const why = { exit_fullscreen: "left full screen", hidden: "switched tabs", print: "tried to print" };
+  const reason = x => { const e = (x.events || []).filter(e => why[e.kind]).pop(); return e ? why[e.kind] : "paused"; };
+  const where = x => x.separate ? " · separate setting" : "";
+  const names = fresh.map(x => `${x.first} ${x.last}` + (fresh.length === 1 ? "" : where(x))).join(", ");
+  const title = fresh.length === 1 ? `🔒 ${fresh[0].first} ${fresh[0].last} is locked out` : `🔒 ${fresh.length} students are locked out`;
+  const body = (fresh.length === 1 ? reason(fresh[0]).replace(/^./, c => c.toUpperCase()) + where(fresh[0]) : names)
+    + (total > fresh.length ? ` · ${total} locked out in all` : "") + ` · ${TMW.name}`;
+  if ("Notification" in window && Notification.permission === "granted") {
+    try { const ic = document.querySelector("link[rel=icon]");
+      const n = new Notification(title, { body, tag: "tm-lockout", renotify: true, silent: true, icon: ic ? ic.href : undefined });
+      n.onclick = () => { window.focus(); S.tmT = TMW.test; goTab("tests:live"); n.close(); }; } catch (e) {}
+  }
+  tmToast(title + (fresh.length > 1 ? ": " + names : " (" + reason(fresh[0]) + ")"));
 }
 
 // ---- Results: release, scores, and how each question went (key can be changed; grades update)
