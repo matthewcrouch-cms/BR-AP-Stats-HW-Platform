@@ -248,7 +248,7 @@ function showLogin(msg) {
     <div id="lerr">${msg ? `<div class="err">${esc(msg)}</div>` : ""}</div></div>`;
   const go = async () => {
     const pw = document.getElementById("pw").value;
-    try { S.data = await rpc("aps_teacher_data", { p_password: pw }); S.pw = pw; S.gdraft = null; ss.set("aps_tpw", pw); render(); }
+    try { S.data = await rpc("aps_teacher_data", { p_password: pw }); S.pw = pw; S.gdraft = null; ss.set("aps_tpw", pw); await tmLoadMe(); render(); }
     catch (e) { document.getElementById("lerr").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   };
   document.getElementById("go").onclick = go;
@@ -258,8 +258,10 @@ function showLogin(msg) {
 async function refresh() {
   try { S.data = await rpc("aps_teacher_data", { p_password: S.pw }); }
   catch (e) { ss.del("aps_tpw"); return showLogin(e.message); }
-  render();
+  await tmLoadMe(); render();
 }
+// Test mode on/off for this teacher, and admin (update 41). null until it's run: then everything shows as before.
+async function tmLoadMe() { try { S.tmMe = await rpc("tm_teacher_me", { p_password: S.pw }); } catch (e) { S.tmMe = null; } }
 
 // ---------------- DATA HELPERS ----------------
 function stateMap() { const m = {}; for (const s of S.data.states) m[s.s + "|" + s.p] = s; return m; }
@@ -323,6 +325,8 @@ const scoreCls = (v, started) => !started ? "s-none" : v >= 80 ? "s-hi" : v >= 6
 // ---------------- LAYOUT ----------------
 function render() {
   if (S.sec !== "all" && !S.data.sections.some(x => x.id === S.sec)) S.sec = "all";
+  if (S.tab === "tests" && S.tmMe && !S.tmMe.tests_on) S.tab = "corr";
+  if (S.tab === "tmadmin" && !(S.tmMe && S.tmMe.admin)) S.tab = "roster";
   drawNav();
   hright.innerHTML = `<button class="hbtn" id="present" title="Go over questions in class: pen, laser, reveal answers">🎬 Present</button><button class="hbtn" id="preview">👁 Preview as student</button>`
     + `<button class="hbtn ghost" id="acctmenu" aria-haspopup="true">👤 ${esc(S.data.me ? S.data.me.name : "Account")} ▾</button>`
@@ -340,9 +344,9 @@ function render() {
   };
   document.getElementById("resettest").onclick = resetTest;
   document.getElementById("acct").onclick = account;
-  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; clearInterval(S.tmTimer); tmAlertsStop(); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
+  document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; S.tmMe = null; clearInterval(S.tmTimer); tmAlertsStop(); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
   clearInterval(S.tmTimer);
-  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup })[S.tab]();
+  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup, tmadmin: renderTmAdmin })[S.tab]();
   backupNudge();
 }
 
@@ -353,7 +357,10 @@ const NAV = [
   { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["backup", "💾 Backup"]] },
 ];
 const tabKey = () => S.tab === "tests" ? "tests:" + (S.tmSub || "live") : S.tab;
-const navSec = () => NAV.find(n => n.tabs.some(([k]) => k === tabKey())) || NAV[0];
+// Test mode off for this teacher: the Tests section keeps only Test corrections. Admin: a "Test mode for teachers" page in Class setup.
+const navList = () => NAV.map(n => n.k === "tests" && S.tmMe && !S.tmMe.tests_on ? Object.assign({}, n, { tabs: n.tabs.filter(([k]) => k === "corr") })
+  : n.k === "setup" && S.tmMe && S.tmMe.admin ? Object.assign({}, n, { tabs: [...n.tabs, ["tmadmin", "🛡 Test mode for teachers"]] }) : n);
+const navSec = () => navList().find(n => n.tabs.some(([k]) => k === tabKey())) || navList()[0];
 S.lastTab = S.lastTab || {};
 function goTab(k) {
   const [t, sub] = k.split(":"); S.tab = t; if (sub) S.tmSub = sub;
@@ -365,12 +372,48 @@ function drawNav() {
   const cur = navSec(), key = tabKey();
   const t = S.tab === "tests" && S.tm && S.tm.length ? (S.tm.find(x => x.id === S.tmT) || S.tm[0]) : null;
   const hasFrq = !S.tm || S.tm.some(x => x.frq);     // until tests load, show it
-  nav.innerHTML = `<div class="navtop">${NAV.map(n => `<button data-ns="${n.k}" class="${n === cur ? "on" : ""}">${n.l}</button>`).join("")}</div>
+  nav.innerHTML = `<div class="navtop">${navList().map(n => `<button data-ns="${n.k}" class="${n.k === cur.k ? "on" : ""}">${n.l}</button>`).join("")}</div>
     <div class="navsub">${cur.k === "tests" && S.tm && S.tm.length > 1 && S.tab === "tests" ? `<select id="tmpick" aria-label="Which test">${S.tm.map(x => `<option value="${esc(x.id)}" ${t && x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
       ${cur.tabs.filter(([k]) => k !== "tests:grade" || (t ? t.frq : hasFrq)).map(([k, l]) => k === "|" ? `<span class="nsep"></span>` : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  nav.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { const n = NAV.find(x => x.k === b.dataset.ns); if (n !== cur) goTab(S.lastTab[n.k] || n.tabs[0][0]); });
+  nav.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { const n = navList().find(x => x.k === b.dataset.ns); if (n.k !== cur.k) goTab(n.tabs.some(([k]) => k === S.lastTab[n.k]) ? S.lastTab[n.k] : n.tabs[0][0]); });
   nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => goTab(b.dataset.t));
   const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; clearInterval(S.tmTimer); renderTests(); };
+}
+
+// ---- Test mode for teachers (admin only): turn Test mode on teacher by teacher, and give a teacher her own copy of a test
+async function renderTmAdmin() {
+  app.innerHTML = `<h1>Test mode for teachers</h1><div class="card mutedtxt">Loading…</div>`;
+  let tm; try { tm = await rpc("tm_admin", { p_password: S.pw }); } catch (e) { app.innerHTML = `<h1>Test mode for teachers</h1><div class="card err">${esc(e.message)}</div>`; return; }
+  const mine = tm.mine || [];
+  app.innerHTML = `<h1>Test mode for teachers</h1>
+    <div class="card"><p class="mutedtxt" style="margin-top:0">Turn Test mode on teacher by teacher. A teacher with it on sees Live, Results, Grade FRQs, Questions and Settings in her 📝 Tests section (Test corrections are there either way).
+      To give her a test, pick one of yours and click <b>Give a copy</b>: she gets her own copy (questions and answer key only) with her own Live view, results and grading.
+      Her students and grades stay separate from yours, and you don't see them. Turning Test mode off hides those pages but keeps her tests and results.</p>
+    <table class="t"><thead><tr><th>Teacher</th><th>Test mode</th><th>Her tests</th><th>Give a copy of one of your tests</th></tr></thead><tbody>
+    ${tm.teachers.map(x => `<tr><td><b>${esc(x.name)}</b>${x.admin ? ` <span class="tag sec">admin</span>` : ""}<div class="mutedtxt" style="font-size:.8rem">${x.sections.length ? "Classes " + x.sections.map(esc).join(", ") : "No classes"}</div></td>
+      <td>${x.id === tm.me ? `<span class="mutedtxt">On (you)</span>` : `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-tmon="${x.id}" ${x.on ? "checked" : ""}> ${x.on ? "On" : "Off"}</label>`}</td>
+      <td>${x.tests.length ? x.tests.map(z => `<div style="font-size:.88rem">${esc(z.title)}${z.taken ? ` <span class="mutedtxt">· ${z.taken} started</span>` : ""}</div>`).join("") : `<span class="mutedtxt">None</span>`}</td>
+      <td>${x.id === tm.me ? "" : mine.length ? `<div class="row" style="flex-wrap:nowrap"><select data-tmsel="${x.id}">${mine.map(z => `<option value="${esc(z.id)}">${esc(z.title)}</option>`).join("")}</select>
+          <button class="btn alt sm" data-tmcopy="${x.id}">Give a copy</button></div>` : `<span class="mutedtxt">You have no tests yet.</span>`}</td></tr>`).join("")}</tbody></table></div>`;
+  app.querySelectorAll("[data-tmon]").forEach(c => c.onchange = async () => {
+    try { await rpc("tm_admin_set", { p_password: S.pw, p_teacher: +c.dataset.tmon, p_on: c.checked });
+      tmToast(c.checked ? "Test mode is on for this teacher." : "Test mode is off for this teacher. Her tests and results are kept.", true); }
+    catch (e) { c.checked = !c.checked; alertBox(e.message); }
+    renderTmAdmin();
+  });
+  app.querySelectorAll("[data-tmcopy]").forEach(b => b.onclick = async () => {
+    const tid = +b.dataset.tmcopy, test = app.querySelector(`[data-tmsel="${tid}"]`).value;
+    const who = tm.teachers.find(x => x.id === tid), src = mine.find(x => x.id === test), has = who.tests.find(x => x.id === test + "-t" + tid);
+    if (has && !confirm(`${who.name} already has "${src.title}". Give it again to update her copy's questions to match yours?` +
+        (has.taken ? `\n\n${has.taken} student${has.taken === 1 ? " has" : "s have"} already started it, so a changed answer key would change their scores.` : "") +
+        `\n\nQuestions she edited herself are kept.`)) return;
+    if (!has && !confirm(`Give ${who.name} her own copy of "${src.title}"?\n\nShe gets the questions and answer key only, and Test mode turns on for her.`)) return;
+    b.disabled = true;
+    try { const r = await rpc("tm_admin_copy", { p_password: S.pw, p_test: test, p_teacher: tid });
+      tmToast(r.refreshed ? `Updated ${who.name}'s copy (${r.questions} questions).` : `${who.name} now has her own copy of "${src.title}" (${r.questions} questions). Test mode is on for her.`, true); }
+    catch (e) { alertBox(e.message); }
+    renderTmAdmin();
+  });
 }
 
 // ---- Backup: download everything for your classes as one file (Supabase's free plan keeps no backups)
