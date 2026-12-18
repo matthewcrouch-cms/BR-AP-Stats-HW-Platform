@@ -20,6 +20,9 @@
   header .sp{flex:1}
   .timer{font-variant-numeric:tabular-nums;font-weight:800;background:rgba(255,255,255,.18);border-radius:8px;padding:4px 12px;font-size:1.05rem}
   .timer.low{background:#fff;color:var(--bad)}
+  button.timer{border:0;color:inherit;font-family:inherit;cursor:pointer}
+  .timer.off{font-weight:600;font-size:.88rem;background:transparent;border:1px solid rgba(255,255,255,.45)}
+  .timer.off.low{background:transparent;color:inherit}
   .hb{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:8px;padding:5px 11px;font-weight:700}
   .hb.on{background:#fff;color:var(--blue-dk)}
   .save{font-size:.8rem;opacity:.9}
@@ -146,7 +149,7 @@
   <span class="save" id="save"></span>
   <button class="hb" id="brkbtn" style="display:none" title="Hide your test while you step away">☕ Take a break</button>
   <button class="hb" id="calcbtn" style="display:none">📈 Desmos</button>
-  <span class="timer" id="timer" style="display:none"></span>
+  <button type="button" class="timer" id="timer" style="display:none" title="Hide the timer" aria-label="Time left. Click to hide the timer."></button>
 </header>
 <main id="app"><div class="center muted">Loading…</div></main>
 <div id="navbar"></div>
@@ -202,7 +205,7 @@ async function home() {
     const resume = t.status === "active" || t.status === "paused";
     return `<div class="card"><h2>${esc(t.title)}</h2>
       ${t.open || resume ? `<ul class="rules">
-        <li><b>${t.minutes} minutes.</b> The timer starts when you click ${resume ? "Resume" : "Start"} and keeps running until you submit.</li>
+        <li><b>${t.minutes} minutes.</b> The timer starts when you click ${resume ? "Resume" : "Start"} and keeps running until you submit. You can click the timer to hide it; you'll still get a reminder at 5 minutes and 1 minute left.</li>
         <li>The test runs in <b>full screen</b>. If you leave full screen or switch tabs, your test <b>pauses</b> until your teacher unlocks it.</li>
         <li>Your answers save as you go. You won't see your score until your teacher releases it.</li></ul>
         <button class="btn go" data-start="${esc(t.id)}">${resume ? "Resume test" : "Start test"} →</button>`
@@ -414,11 +417,14 @@ function startTimers() {
   T.timerH = setInterval(tick, 500); tick();
   T.pollH = setInterval(refresh, 15000);
 }
+document.getElementById("timer").onclick = () => { ls.set("aps_timer_hidden", ls.get("aps_timer_hidden") === "1" ? "0" : "1"); if (T.st) tick(); };
 function stopTimers() { clearInterval(T.timerH); clearInterval(T.pollH); clearInterval(T.lockH); }
 function tick() {
   const left = Math.max(0, new Date(T.st.deadline) - (Date.now() + T.skew)), el = document.getElementById("timer");
   const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
-  el.textContent = `⏱ ${m}:${String(s).padStart(2, "0")}`; el.classList.toggle("low", left < 5 * 60000);
+  const off = ls.get("aps_timer_hidden") === "1";     // the student chose to hide the countdown (reminders still show)
+  el.textContent = off ? "⏱ Show time" : `⏱ ${m}:${String(s).padStart(2, "0")}`; el.classList.toggle("low", left < 5 * 60000); el.classList.toggle("off", off);
+  el.title = off ? "Show the timer" : "Hide the timer"; el.setAttribute("aria-label", off ? "Timer hidden. Click to show the time left." : `${m} minutes ${s} seconds left. Click to hide the timer.`);
   document.getElementById("brktime").textContent = `${m}:${String(s).padStart(2, "0")}`;
   if (left < 5 * 60000 && !T.warned[5] && left > 60000) { T.warned[5] = 1; toastMsg("5 minutes left"); }
   if (left < 60000 && !T.warned[1] && left > 0) { T.warned[1] = 1; toastMsg("1 minute left. Your answers save automatically."); }
