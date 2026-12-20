@@ -26,6 +26,20 @@
   main{max-width:860px;margin:0 auto;padding:24px 16px 80px}
   h1{font-size:1.5rem;margin:0 0 4px} h2{font-size:1.2rem;margin:0}
   .sub{color:var(--muted);margin:0 0 20px}
+  .skills{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:14px;padding:14px 16px;margin:0 0 20px}
+  .skills h2{margin:0;font-size:1.1rem}
+  .skills .sk-sub{color:var(--muted);font-size:.9rem;margin:2px 0 10px}
+  .sk-row{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .sk-row b{font-weight:700}
+  .sk-topic{display:inline-block;font-size:.75rem;font-weight:700;color:var(--blue-dk);background:var(--blue-lt);border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:1px}
+  .sk-meta{grid-column:1;display:flex;align-items:center;gap:10px;font-size:.85rem;color:var(--muted)}
+  .sk-bar{width:110px;height:8px;border-radius:99px;background:#EEF2F5;overflow:hidden;flex:none}
+  .sk-bar i{display:block;height:100%;background:var(--orange);border-radius:99px}
+  .sk-go{grid-column:2;grid-row:1/3;white-space:nowrap;text-decoration:none;font-weight:700;font-size:.9rem;color:var(--blue-dk);border:1.5px solid var(--blue);border-radius:10px;padding:7px 12px}
+  .sk-go:hover{background:var(--blue-lt)}
+  .sk-more{background:none;border:0;color:var(--blue-dk);font-weight:700;padding:8px 0 0}
+  .sk-up{font-size:.88rem;color:var(--good);margin-top:8px}
+  @media (max-width:560px){ .sk-row{grid-template-columns:1fr} .sk-go{grid-column:1;grid-row:auto;justify-self:start} }
   .banner{background:var(--warn-lt);border:1px solid #F2D58A;color:var(--warn);padding:10px 14px;border-radius:10px;margin-bottom:16px;font-weight:600}
   .err{background:var(--bad-lt);color:var(--bad);padding:10px 14px;border-radius:10px;margin:12px 0;font-weight:600}
 
@@ -492,6 +506,7 @@ async function showList() {
     <h1>Your homework</h1>
     <p class="sub">Each assignment is worth 100 points. Longer assignments are split into days so you can work a little after each class.</p>
     <div id="corrline"></div>
+    <div id="skillsbox"></div>
     ${homeworkSections(d)}
     ${d.is_test ? "" : `<div class="sharebox"><div><b>👪 Share your progress with a parent</b><br><span>Make a private, view-only link they can open anytime. It shows your scores, not your answers.</span></div>
       <button class="btn alt" id="share">Get parent link</button></div>`}`;
@@ -499,6 +514,28 @@ async function showList() {
   app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
   wireTabs();
   corrReminder();
+  skillsCard();
+}
+
+// "Skills to practice": skills under 70% across the student's unit tests (and later evidence), with a study hub link for each
+async function skillsCard() {
+  let d; try { d = await rpc("aps_student_skills", { p_token: state.token }); } catch (e) { return; }   // not set up yet: no card
+  const el = document.getElementById("skillsbox"); if (!el || !d || !d.skills || !d.skills.length) return;
+  const todo = d.skills.filter(k => k.status === "practice"), up = d.skills.filter(k => k.status === "improved");
+  const row = k => `<div class="sk-row"><div><b>${esc(k.label)}</b><span class="sk-topic" title="AP Statistics course topic">${esc(k.topic)}</span></div>
+      <div class="sk-meta"><span class="sk-bar" aria-hidden="true"><i style="width:${Math.max(4, k.pct)}%"></i></span><span>${k.pct}% right · ${esc((k.sources || []).join(", "))}</span></div>
+      ${k.hub ? `<a class="sk-go" href="${esc(k.hub)}" target="_blank" rel="noopener">Practice →</a>` : ""}</div>`;
+  const draw = all => {
+    el.innerHTML = `<div class="skills">${d.sample ? `<div class="banner" style="margin-bottom:10px">Teacher preview: sample skills. Each student sees their own.</div>` : ""}
+      <h2>🎯 Skills to practice</h2>
+      ${todo.length ? `<p class="sk-sub">From your unit tests: the skills you got less than 70% right. Each link opens that topic in the study hub.</p>
+        ${(all ? todo : todo.slice(0, 4)).map(row).join("")}
+        ${todo.length > 4 ? `<button class="sk-more" id="skmore">${all ? "Show fewer" : `Show all ${todo.length} skills`}</button>` : ""}`
+      : `<p class="sk-sub" style="margin-bottom:0">Nice work: you're at 70% or better on every skill from your unit tests so far.</p>`}
+      ${up.length ? `<div class="sk-up">✓ Back on track since your test: ${up.map(k => esc(k.label.split(/[:(]/)[0].trim())).join(", ")}</div>` : ""}</div>`;
+    const m = document.getElementById("skmore"); if (m) m.onclick = () => draw(!all);
+  };
+  draw(false);
 }
 
 // ---------------- TABS: Homework | Assessments (Tests · Test corrections) ----------------
