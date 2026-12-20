@@ -51,6 +51,11 @@
   .ttchips{display:flex;gap:8px;flex-wrap:wrap}.ttchips button{background:#fff;color:var(--blue-dk);border:1.5px solid #C9D6E2;border-radius:999px;padding:8px 16px;font-weight:700;min-height:40px}
   .ttchips button[aria-pressed="true"]{background:var(--blue-dk);color:#fff;border-color:var(--blue-dk)}
   .ttgrid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ttcol{display:flex;flex-direction:column;gap:16px;min-width:0;flex:999 1 560px}.ttcol.ttside{flex:1 1 300px}
+  .cdcard{border:2px solid var(--orange)}.cdcard.cdquiet{border:1px solid var(--line);padding-top:12px;padding-bottom:12px}
+  .cdrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.cdrow .btn{white-space:nowrap}.cdrow.done{padding:6px 0}
+  .cdundo{background:#E8F5EC;color:#1B6B35;border-radius:9px;padding:7px 12px;margin:6px 0;font-weight:600;font-size:.92rem}
+  .cdrecent{margin-top:8px;font-size:.92rem}.cdrecent summary{cursor:pointer;color:var(--blue-dk);font-weight:700}
+  .nbadge{display:inline-block;background:var(--orange);color:#fff;border-radius:99px;font-size:.72rem;font-weight:800;padding:1px 7px;margin-left:3px;vertical-align:2px}
   .ttgrid .card{margin:0}.ttfocus{border:2px solid var(--orange)}
   .ttbar{display:inline-block;width:90px;height:8px;background:var(--blue-lt);border-radius:99px;overflow:hidden;vertical-align:middle;flex:none}.ttbar i{display:block;height:100%;background:var(--blue)}
   .ttside .ttbar{width:100%;margin-top:5px}
@@ -389,7 +394,7 @@ function drawNav() {
   const cur = navSec(), key = tabKey();
   const t = S.tab === "tests" && S.tm && S.tm.length ? (S.tm.find(x => x.id === S.tmT) || S.tm[0]) : null;
   const hasFrq = !S.tm || S.tm.some(x => x.frq);     // until tests load, show it
-  nav.innerHTML = `<div class="navtop">${navList().map(n => `<button data-ns="${n.k}" class="${n.k === cur.k ? "on" : ""}">${n.l}</button>`).join("")}</div>
+  nav.innerHTML = `<div class="navtop">${navList().map(n => `<button data-ns="${n.k}" class="${n.k === cur.k ? "on" : ""}">${n.l}${n.k === "today" && S.cd && cdPending().length ? ` <span class="nbadge" title="Test corrections finished and not checked off yet">${cdPending().length}</span>` : ""}</button>`).join("")}</div>
     <div class="navsub">${cur.k === "tests" && S.tm && S.tm.length > 1 && S.tab === "tests" ? `<select id="tmpick" aria-label="Which test">${S.tm.map(x => `<option value="${esc(x.id)}" ${t && x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
       ${cur.tabs.filter(([k]) => k !== "tests:grade" || (t ? t.frq : hasFrq)).map(([k, l]) => k === "|" ? `<span class="nsep"></span>` : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>`).join("")}</div>`;
   nav.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { const n = navList().find(x => x.k === b.dataset.ns); if (n.k !== cur.k) goTab(n.tabs.some(([k]) => k === S.lastTab[n.k]) ? S.lastTab[n.k] : n.tabs[0][0]); });
@@ -770,6 +775,7 @@ function renderToday() {
         <button type="button" data-ttsec="all" aria-pressed="${S.sec === "all"}">All classes</button>
         ${secs.map(c => `<button type="button" data-ttsec="${esc(c.id)}" aria-pressed="${S.sec === c.id}">${esc(c.label || c.id)}</button>`).join("")}</div></div>
 
+    <div id="ttcd"></div>
     ${!stus.length ? `<div class="card">No students yet. Add them on <b>🧑‍🏫 Class setup → Roster & PINs</b>.</div>` : `
     <div class="card"><h2 style="margin:0">Class snapshot</h2>
       <div class="scroll" style="margin-top:10px"><table class="t tttable">
@@ -839,7 +845,64 @@ function renderToday() {
     const x = need.find(n => n.s.id === s.id); const about = x && x.i.missing.length ? x.i.missing : openedFor(s.section);
     emailStudents([s], sm, about, null, `From Today: ${s.first} ${s.last} (${SL(s.section)}), about ${about.map(asgName).join(", ") || "their homework"}`); });
   const all = document.getElementById("ttall"); if (all) all.onclick = e => { e.preventDefault(); S.ttAll = !S.ttAll; renderToday(); };
+  cdDraw(); cdLoad().then(() => { if (S.tab === "today") cdDraw(); });
 }
+
+// ---------------- TODAY: CORRECTIONS FINISHED ----------------
+// Students who finished test corrections (15 points back). Check each off once it's in the gradebook.
+// Needs 44_corrections_done.sql; until it's run, the card and the badge stay hidden.
+async function cdLoad(force) {
+  if (S.cdOff) return;
+  if (!force && S.cd && Date.now() - S.cdAt < 60000) return;
+  try { S.cd = (await rpc("apc_t_done", { p_password: S.pw })).rows || []; S.cdAt = Date.now(); }
+  catch (e) { if (/apc_t_done|function|schema cache|404/i.test(e.message)) S.cdOff = true; return; }
+  drawNav();
+}
+const cdKey = r => r.test + "|" + r.student_id;
+const cdPending = () => (S.cd || []).filter(r => !r.recorded_at);
+async function cdRecord(rows, on) {
+  try { await rpc("apc_t_record", { p_password: S.pw, p_items: rows.map(r => ({ test: r.test, student: r.student_id })), p_on: on }); }
+  catch (e) { alertBox(e.message); return; }
+  const ks = new Set(rows.map(cdKey)), at = on ? new Date().toISOString() : null;
+  (S.cd || []).forEach(r => { if (ks.has(cdKey(r))) r.recorded_at = at; });
+  S.cdUndo = on ? rows : null;
+  drawNav(); cdDraw();
+}
+function cdDraw() {
+  const el = document.getElementById("ttcd"); if (!el || !S.cd) return;
+  const many = S.data.sections.length > 1;
+  const mine = S.cd.filter(r => S.sec === "all" || r.section === S.sec);
+  const todo = mine.filter(r => !r.recorded_at).sort((a, b) => a.section.localeCompare(b.section) || String(a.name).localeCompare(String(b.name)));
+  const done = mine.filter(r => r.recorded_at).sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at));
+  const shown = S.cdAll ? todo : todo.slice(0, 8);
+  const undo = S.cdUndo && S.cdUndo.length ? `<div class="cdundo">✓ Checked off ${S.cdUndo.length === 1 ? esc(S.cdUndo[0].name) : S.cdUndo.length + " students"}. <a href="#" id="cdundo">Undo</a></div>` : "";
+  const recent = done.length ? `<details class="cdrecent" ${S.cdOpen ? "open" : ""}><summary>Checked off in the last 14 days (${done.length})</summary>
+      ${done.map(r => `<div class="cdrow done"><div><b>${esc(r.name)}</b>${many ? ` <span class="tag sec">${esc(SL(r.section))}</span>` : ""} <span class="mutedtxt">· ${esc(r.title)} · checked off ${esc(fmtDT(r.recorded_at))}</span></div>
+        <button class="linkbtn2" data-cdundo="${esc(cdKey(r))}">Undo</button></div>`).join("")}</details>` : "";
+  if (!todo.length) {
+    el.innerHTML = done.length || undo ? `<div class="card cdcard cdquiet"><div class="row" style="justify-content:space-between"><b class="good">✓ Test corrections: every finished one is checked off</b></div>${undo}${recent}</div>` : "";
+  } else {
+    el.innerHTML = `<div class="card cdcard"><div class="row" style="justify-content:space-between;gap:10px">
+        <h2 style="margin:0">✏️ Test corrections finished <span class="ttchip warn">${todo.length}</span></h2>
+        <button class="btn alt" id="cdallbtn">✓ Check off all ${todo.length}</button></div>
+      <p class="mutedtxt" style="margin:4px 0 6px;font-size:.9rem">Add the 15 points in your gradebook, then check each student off.</p>
+      ${undo}
+      ${shown.map(r => `<div class="cdrow"><div><b>${esc(r.name)}</b>${many ? ` <span class="tag sec">${esc(SL(r.section))}</span>` : ""}
+          <div class="mutedtxt" style="font-size:.88rem">${esc(r.title)} · finished ${esc(fmtDT(r.completed_at))}${r.override ? ` <span class="tag">marked complete by you</span>` : ""}</div></div>
+        <button class="btn" data-cdok="${esc(cdKey(r))}" title="Check off: the 15 points are in the gradebook">✓ In gradebook</button></div>`).join("")}
+      ${todo.length > 8 ? `<a href="#" id="cdmore" style="display:inline-block;margin-top:8px">${S.cdAll ? "Show fewer" : `Show all ${todo.length}`}</a>` : ""}
+      ${recent}</div>`;
+  }
+  const find = k => S.cd.find(r => cdKey(r) === k);
+  el.querySelectorAll("[data-cdok]").forEach(b => b.onclick = () => { b.disabled = true; cdRecord([find(b.dataset.cdok)], true); });
+  el.querySelectorAll("[data-cdundo]").forEach(b => b.onclick = () => { S.cdOpen = true; cdRecord([find(b.dataset.cdundo)], false); });
+  const all = el.querySelector("#cdallbtn"); if (all) all.onclick = () => { all.disabled = true; cdRecord(todo, true); };
+  const u = el.querySelector("#cdundo"); if (u) u.onclick = e => { e.preventDefault(); const rows = S.cdUndo; S.cdUndo = null; cdRecord(rows, false).then(() => { S.cdUndo = null; cdDraw(); }); };
+  const more = el.querySelector("#cdmore"); if (more) more.onclick = e => { e.preventDefault(); S.cdAll = !S.cdAll; cdDraw(); };
+  const det = el.querySelector(".cdrecent"); if (det) det.ontoggle = () => { S.cdOpen = det.open; };
+}
+// Check for newly finished corrections every 2 minutes while the page is open
+setInterval(() => { if (S.data && !S.cdOff && document.visibilityState === "visible") cdLoad(true).then(() => { if (S.tab === "today") cdDraw(); }); }, 120000);
 
 // ---------------- EMAIL STUDENTS ----------------
 // Builds Outlook drafts (web or desktop app) from the students currently shown in the gradebook,
