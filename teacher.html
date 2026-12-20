@@ -46,6 +46,22 @@
   h1{font-size:1.35rem;margin:0 0 4px} h2{font-size:1.1rem;margin:0 0 10px}
   .sub{color:var(--muted);margin:0 0 16px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  /* Today (landing) */
+  .tthead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .ttchips{display:flex;gap:8px;flex-wrap:wrap}.ttchips button{background:#fff;color:var(--blue-dk);border:1.5px solid #C9D6E2;border-radius:999px;padding:8px 16px;font-weight:700;min-height:40px}
+  .ttchips button[aria-pressed="true"]{background:var(--blue-dk);color:#fff;border-color:var(--blue-dk)}
+  .ttgrid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}.ttcol{display:flex;flex-direction:column;gap:16px;min-width:0;flex:999 1 560px}.ttcol.ttside{flex:1 1 300px}
+  .ttgrid .card{margin:0}.ttfocus{border:2px solid var(--orange)}
+  .ttbar{display:inline-block;width:90px;height:8px;background:var(--blue-lt);border-radius:99px;overflow:hidden;vertical-align:middle;flex:none}.ttbar i{display:block;height:100%;background:var(--blue)}
+  .ttside .ttbar{width:100%;margin-top:5px}
+  .tttable{min-width:720px}.tttable td{vertical-align:middle}.tttable .row span{white-space:nowrap}
+  .ttq{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.ttq:last-of-type{border-bottom:none}
+  .ttpct{font-size:1.35rem;text-align:right;line-height:1.1;white-space:nowrap}.ttpct small{display:block;font-size:.72rem;color:var(--muted);font-weight:600}
+  .ttpct.lo{color:var(--bad)}.ttpct.mid{color:#B36B00}.ttpct.hi{color:var(--good)}
+  .ttstu{padding:9px 0;border-bottom:1px solid var(--line)}.ttstu:last-of-type{border-bottom:none}.ttwhy{color:#A84500;font-weight:600;font-size:.9rem}
+  .ttnext{display:flex;flex-direction:column;gap:12px;margin-top:10px}.ttcd{display:flex;gap:12px;align-items:center;background:var(--blue-dk);color:#fff;border-radius:12px;padding:10px 14px;border-bottom:3px solid var(--orange)}
+  .ttcd b{font-size:2rem;line-height:1}.ttcd small{opacity:.9}.ttdate{background:var(--orange-lt);color:#A84500;border-radius:8px;padding:3px 8px;font-weight:800;font-size:.85rem;white-space:nowrap}
+  .ttchip{display:inline-block;border-radius:99px;padding:3px 11px;font-weight:800;font-size:.88rem}.ttchip.warn{background:#FFF4D6;color:#7A5200}.ttchip.bad{background:#FDECEC;color:#A61B1B}
   .err{background:var(--bad-lt);color:var(--bad);padding:10px 14px;border-radius:10px;margin:10px 0;font-weight:600}
   .ok{background:var(--good-lt);color:var(--good);padding:10px 14px;border-radius:10px;margin:10px 0;font-weight:600}
   .btn{background:var(--blue-dk);color:#fff;border:none;border-radius:9px;padding:8px 16px;font-weight:700}
@@ -236,7 +252,7 @@ async function rpc(fn, args = {}) {
   return data;
 }
 
-const S = { pw: ss.get("aps_tpw"), data: null, tab: (ss.get("aps_ttab") || "grades").split("|")[0], tmSub: (ss.get("aps_ttab") || "").split("|")[1] || null, insightA: null, sec: ss.get("aps_tsec") || "all", unit: null, waPart: null, gview: "lessons" };   // grade groups were retired Nov 19
+const S = { pw: ss.get("aps_tpw"), data: null, tab: "today" /* the Today dashboard is the landing page every time the site opens */, tmSub: null, insightA: null, sec: ss.get("aps_tsec") || "all", unit: null, waPart: null, gview: "lessons" };   // grade groups were retired Nov 19
 
 // ---------------- LOGIN ----------------
 function showLogin(msg) {
@@ -346,12 +362,13 @@ function render() {
   document.getElementById("acct").onclick = account;
   document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; S.tmMe = null; clearInterval(S.tmTimer); tmAlertsStop(); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
   clearInterval(S.tmTimer);
-  ({ grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup, tmadmin: renderTmAdmin })[S.tab]();
+  ({ today: renderToday, grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup, tmadmin: renderTmAdmin })[S.tab]();
   backupNudge();
 }
 
 // ---- Navigation: three sections, each with its own pages
 const NAV = [
+  { k: "today", l: "🏠 Today", tabs: [["today", "Today"]] },
   { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["schedule", "Homework schedule"], ["export", "Export to Canvas"]] },
   { k: "tests", l: "📝 Tests", tabs: [["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
   { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["backup", "💾 Backup"]] },
@@ -650,6 +667,180 @@ function renderGrades() {
   document.getElementById("gmail").onclick = () => emailStudents(shown(), sm, as, one);
 }
 
+// ---------------- TODAY (landing page) ----------------
+// One screen with what to know before class: class snapshot, last assignment's hardest questions, hardest so far,
+// students who need you, weakest CED topics, and the AP exam countdown. The class chips filter every card
+// (same filter as the other pages). Uses only what aps_teacher_data already sends; no extra SQL.
+const TT_EXAM = new Date("2027-05-11T12:00:00-04:00");   // AP Statistics: Tue May 11, 2027, afternoon session (12 p.m. local), College Board 2027 schedule
+const ttWhen = iso => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: TZ });
+function renderToday() {
+  const now = new Date(), nowMs = now.getTime(), sm = stateMap(), ns = noSchoolSet();
+  const secs = S.data.sections, as = S.data.assignments;
+  if (S.sec !== "all" && !secs.some(x => x.id === S.sec)) S.sec = "all";
+  const stus = activeStudents(), ids = new Set(stus.map(s => s.id));
+  const chosen = S.sec === "all" ? secs : secs.filter(x => x.id === S.sec);
+  const dOf = (a, sec) => a.dates && a.dates[sec];
+  const dueFor = (s, a) => { const e = extFor(s.id, a.id), d = dOf(a, s.section); return d ? (e ? e.due : d.due) : null; };
+  // assignments by section: open now (soonest due ahead) and the last one already due
+  const openFor = sec => as.filter(a => { const d = dOf(a, sec); return d && new Date(d.opens) <= now && new Date(d.due) >= now; })
+                          .sort((x, y) => new Date(dOf(x, sec).due) - new Date(dOf(y, sec).due) || x.sort - y.sort)[0] || null;
+  const lastFor = sec => as.filter(a => { const d = dOf(a, sec); return d && new Date(d.due) < now; })
+                          .sort((x, y) => new Date(dOf(y, sec).due) - new Date(dOf(x, sec).due) || y.sort - x.sort)[0] || null;
+  const openedFor = sec => as.filter(a => { const d = dOf(a, sec); return d && new Date(d.opens) <= now; });
+  // per student: assignments past due and not finished (extensions count), average on everything already due
+  const info = new Map(stus.map(s => {
+    const due = as.filter(a => { const d = dueFor(s, a); return d && new Date(d) < now; });
+    const missing = due.filter(a => { const v = summary(s, a, sm); return v.done < v.total; });
+    const avg = due.length ? due.reduce((t, a) => t + summary(s, a, sm).score, 0) / due.length : null;
+    return [s.id, { due, missing, avg }]; }));
+  // first-try stats for questions, limited to the chosen students
+  const tried = x => x.done || x.wrong > 0 || x.hint > 0;
+  const qstats = parts => parts.map(p => {
+    const sts = S.data.states.filter(x => x.p === p.id && ids.has(x.s) && tried(x));
+    const first = sts.filter(x => x.correct && x.wrong === 0 && x.hint === 0).length;
+    return { p, n: sts.length, pct: sts.length ? Math.round(100 * first / sts.length) : null, wrong: sts.length ? sts.reduce((t, x) => t + x.wrong, 0) / sts.length : 0 };
+  });
+  const asOf = new Map(as.flatMap(a => a.parts.map(p => [p.id, a])));
+  // "last assignment" for the chosen classes: the most recently due one in any of them
+  const last = chosen.map(c => lastFor(c.id)).filter(Boolean).sort((x, y) => {
+    const dx = Math.max(...chosen.map(c => dOf(x, c.id) ? new Date(dOf(x, c.id).due).getTime() : 0)), dy = Math.max(...chosen.map(c => dOf(y, c.id) ? new Date(dOf(y, c.id).due).getTime() : 0));
+    return dy - dx; })[0] || null;
+  const lastQs = last ? qstats(last.parts).filter(r => r.n >= 3).sort((a, b) => a.pct - b.pct || b.n - a.n).slice(0, 3) : [];
+  const openedIds = new Set(chosen.flatMap(c => openedFor(c.id)).map(a => a.id));
+  const allQs = qstats(as.filter(a => openedIds.has(a.id)).flatMap(a => a.parts)).filter(r => r.n >= 5).sort((a, b) => a.pct - b.pct || b.n - a.n).slice(0, 3);
+  // weakest CED topics: first try on finished answers
+  const tm = {};
+  for (const x of S.data.states) {
+    if (!ids.has(x.s) || !x.done) continue;
+    const a = asOf.get(x.p); if (!a) continue;
+    const p = a.parts.find(q => q.id === x.p), ced = (p.ced || "").trim(); if (!ced) continue;
+    const k = ced.split(" ")[0], t = tm[k] || (tm[k] = { k, name: ced.slice(k.length).replace(/^[\s:·–-]+/, ""), n: 0, first: 0 });
+    t.n++; if (x.correct && !x.wrong && !x.hint) t.first++;
+  }
+  const topics = Object.values(tm).filter(t => t.n >= 8).map(t => Object.assign(t, { pct: Math.round(100 * t.first / t.n) })).sort((a, b) => a.pct - b.pct).slice(0, 3);
+  // students who need you
+  const lastAt = {}; for (const x of S.data.states) if (x.at && ids.has(x.s) && (!lastAt[x.s] || x.at > lastAt[x.s])) lastAt[x.s] = x.at;
+  const today = localDay(now.toISOString());
+  const schoolDaysSince = iso => { let n = 0; const d = new Date(localDay(iso) + "T12:00");
+    for (d.setDate(d.getDate() + 1); isoDay(d) <= today && n < 60; d.setDate(d.getDate() + 1)) if (isSchoolDay(isoDay(d), ns)) n++; return n; };
+  const need = [];
+  for (const s of stus) {
+    const i = info.get(s.id), why = [];
+    if (i.missing.length >= 2) why.push({ w: 3, t: `${i.missing.length} assignments past due and not finished` });
+    const opened = openedFor(s.section), la = lastAt[s.id];
+    if (opened.length) {
+      if (!la) why.push({ w: 2, t: "Hasn't started any homework" });
+      else { const n = schoolDaysSince(la); if (n >= 5) why.push({ w: 2, t: `No homework activity in ${n} school days (last: ${fmtD(la)})` }); }
+    }
+    if (i.due.length >= 4) {   // first-try drop: earlier assignments vs. the last 3 due
+      const byDue = i.due.slice().sort((x, y) => new Date(dueFor(s, x)) - new Date(dueFor(s, y)));
+      const rate = list => { let n = 0, f = 0; for (const a of list) for (const p of a.parts) { const x = sm[s.id + "|" + p.id]; if (x && x.done) { n++; if (x.correct && !x.wrong && !x.hint) f++; } } return n >= 6 ? f / n : null; };
+      const early = rate(byDue.slice(0, -3)), late = rate(byDue.slice(-3));
+      if (early != null && late != null && early - late >= 0.3) why.push({ w: 1, t: `First try dropped ${Math.round(100 * early)}% → ${Math.round(100 * late)}%` });
+    }
+    if (why.length) need.push({ s, i, why: why.sort((a, b) => b.w - a.w), w: Math.max(...why.map(x => x.w)) });
+  }
+  need.sort((a, b) => b.w - a.w || b.i.missing.length - a.i.missing.length || a.s.last.localeCompare(b.s.last));
+  const needShown = S.ttAll ? need : need.slice(0, 5);
+  // class snapshot
+  const snap = chosen.map(c => {
+    const rs = stus.filter(s => s.section === c.id), cur = openFor(c.id), lst = lastFor(c.id);
+    const started = cur ? rs.filter(s => summary(s, cur, sm).started > 0).length : null;
+    const finished = lst ? rs.filter(s => { const v = summary(s, lst, sm); return v.done >= v.total; }).length : null;
+    const avgs = rs.map(s => info.get(s.id).avg).filter(v => v != null);
+    return { c, n: rs.length, cur, lst, started, finished, behind: rs.filter(s => info.get(s.id).missing.length >= 2).length,
+             avg: avgs.length ? r1(avgs.reduce((t, v) => t + v, 0) / avgs.length) : null };
+  });
+  // now and next
+  const ms = TT_EXAM - now, dLeft = Math.max(0, Math.floor(ms / 864e5)), hLeft = Math.max(0, Math.floor(ms / 36e5) % 24);
+  let schoolLeft = 0; for (const d = new Date(today + "T12:00"); isoDay(d) < "2027-05-11"; d.setDate(d.getDate() + 1)) if (isSchoolDay(isoDay(d), ns)) schoolLeft++;
+  const nextDue = chosen.flatMap(c => as.map(a => ({ a, c, d: dOf(a, c.id) }))).filter(x => x.d && new Date(x.d.due) >= now).sort((x, y) => new Date(x.d.due) - new Date(y.d.due))[0];
+  const nextOpen = chosen.flatMap(c => as.map(a => ({ a, c, d: dOf(a, c.id) }))).filter(x => x.d && new Date(x.d.opens) > now).sort((x, y) => new Date(x.d.opens) - new Date(y.d.opens))[0];
+  const name = ((S.data.me && S.data.me.name) || "").trim(), hr = +now.toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: TZ });
+  const bar = (v, of, color) => `<span class="ttbar"><i style="width:${of ? Math.round(100 * v / of) : 0}%;${color ? `background:${color}` : ""}"></i></span>`;
+  const pctCls = p => p == null ? "" : p < 50 ? "lo" : p < 75 ? "mid" : "hi";
+  const qName = p => `Q${p.problem}${p.label || ""}`;
+  const topicOf = p => (p.ced || "").split(" ")[0];
+  const many = S.sec === "all";
+  const cnt = (v, n) => v == null ? `<span class="mutedtxt">—</span>` : `<span class="row" style="gap:8px;flex-wrap:nowrap">${bar(v, n)}<span>${v} of ${n}</span></span>`;
+  app.innerHTML = `
+    <div class="tthead"><div><div class="mutedtxt" style="font-weight:600">${now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: TZ })}</div>
+      <h1 style="margin:2px 0 0">${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"}${name ? ", " + esc(name) : ""}</h1></div>
+      <div class="ttchips" role="group" aria-label="Filter by class">
+        <button type="button" data-ttsec="all" aria-pressed="${S.sec === "all"}">All classes</button>
+        ${secs.map(c => `<button type="button" data-ttsec="${esc(c.id)}" aria-pressed="${S.sec === c.id}">${esc(c.label || c.id)}</button>`).join("")}</div></div>
+
+    ${!stus.length ? `<div class="card">No students yet. Add them on <b>🧑‍🏫 Class setup → Roster & PINs</b>.</div>` : `
+    <div class="card"><h2 style="margin:0">Class snapshot</h2>
+      <div class="scroll" style="margin-top:10px"><table class="t tttable">
+        <tr><th>Class</th><th class="c">Students</th><th>Current assignment · started</th><th>Last one due · finished</th><th class="c">Behind on 2+</th><th class="c">Average<br><span style="text-transform:none;font-weight:500">work already due</span></th><th></th></tr>
+        ${snap.map(x => `<tr><td><b>${esc(x.c.label || x.c.id)}</b> <span class="mutedtxt">${esc(x.c.day || "")}-day</span></td><td class="c">${x.n}</td>
+          <td>${x.cur ? `<div class="mutedtxt" style="font-size:.82rem">${esc(asgName(x.cur))} · due ${fmtD(dOf(x.cur, x.c.id).due)}</div>${cnt(x.started, x.n)}` : `<span class="mutedtxt">Nothing open</span>`}</td>
+          <td>${x.lst ? `<div class="mutedtxt" style="font-size:.82rem">${esc(asgName(x.lst))} · was due ${fmtD(dOf(x.lst, x.c.id).due)}</div>${cnt(x.finished, x.n)}` : `<span class="mutedtxt">None due yet</span>`}</td>
+          <td class="c">${x.behind ? `<span class="ttchip ${x.behind > 2 ? "bad" : "warn"}">${x.behind}</span>` : `<span class="good">0</span>`}</td>
+          <td class="c"><b class="${x.avg == null ? "" : x.avg >= 80 ? "good" : x.avg >= 60 ? "" : "bad"}">${x.avg ?? "—"}</b></td>
+          <td><a href="#" data-ttprog="${esc(x.c.id)}">Progress</a></td></tr>`).join("")}
+      </table></div></div>
+
+    <div class="ttgrid">
+      <div class="ttcol">
+        <div class="card ttfocus"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${last ? `Last assignment: ${esc(asgName(last))}` : "Last assignment"}</h2>
+            ${last ? `<a href="#" data-ttins="${esc(last.id)}">Question insights</a>` : ""}</div>
+          ${!last ? `<p class="mutedtxt">No homework has been due yet.</p>` : lastQs.length ? `<p class="mutedtxt" style="margin:4px 0 10px">The questions your ${many ? "students" : "class"} got right on the first try least often (no hints).</p>
+            ${lastQs.map(q => `<div class="ttq"><div><b>${esc(qName(q.p))}</b>${topicOf(q.p) ? ` <span class="mutedtxt">· CED ${esc(topicOf(q.p))}</span>` : ""}
+                <div class="mutedtxt" style="font-size:.88rem">${q.n} student${q.n === 1 ? "" : "s"} tried · ${q.wrong.toFixed(1)} wrong tries on average</div></div>
+              <b class="ttpct ${pctCls(q.pct)}">${q.pct}%<small>first try</small></b></div>`).join("")}
+            <div class="row" style="margin-top:12px"><button class="btn" data-ttpresent="${esc(last.id)}" title="Open this assignment in Present mode to go over it in class">🎬 Go over these in class</button><button class="btn alt" data-ttins="${esc(last.id)}">See every question</button></div>`
+          : `<p class="mutedtxt">Not enough students have worked on it yet (each question needs 3+).</p>`}</div>
+
+        <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Hardest questions so far</h2><span class="mutedtxt">First try, everything opened</span></div>
+          ${allQs.length ? allQs.map(q => `<div class="ttq"><div><b>${esc(qName(q.p))}</b> <span class="mutedtxt">· ${esc(asgName(asOf.get(q.p.id)))}${topicOf(q.p) ? " · CED " + esc(topicOf(q.p)) : ""}</span>
+              <div class="mutedtxt" style="font-size:.88rem">${q.n} students tried · ${q.wrong.toFixed(1)} wrong tries on average · <a href="#" data-ttins="${esc(asOf.get(q.p.id).id)}">insights</a></div></div>
+              <b class="ttpct ${pctCls(q.pct)}">${q.pct}%<small>first try</small></b></div>`).join("")
+            : `<p class="mutedtxt">Shows up once 5+ students have worked on a question.</p>`}</div>
+      </div>
+
+      <div class="ttcol ttside">
+        <div class="card"><h2 style="margin:0">Students who need you</h2>
+          <p class="mutedtxt" style="margin:4px 0 8px;font-size:.88rem">2+ assignments past due and unfinished, no homework activity in 5+ school days, or first-try accuracy down 30+ points.</p>
+          ${need.length ? needShown.map(x => { const aid = (x.i.missing[0] || x.i.due[x.i.due.length - 1] || openedFor(x.s.section)[0] || {}).id || "";
+              return `<div class="ttstu"><div class="row" style="justify-content:space-between;gap:6px;flex-wrap:nowrap"><b>${esc(x.s.first)} ${esc(x.s.last)}</b>${many ? `<span class="tag sec">${esc(SL(x.s.section))}</span>` : ""}</div>
+              ${x.why.map(w => `<div class="ttwhy">${esc(w.t)}</div>`).join("")}
+              <div class="row" style="gap:14px;margin-top:3px;font-size:.9rem">${aid ? `<a href="#" data-ttwork="${x.s.id}" data-a="${esc(aid)}">View work</a>` : ""}<a href="#" data-ttmail="${x.s.id}">✉ Email ${esc(x.s.first)}</a></div></div>`; }).join("")
+            + (need.length > 5 ? `<a href="#" id="ttall" style="display:inline-block;margin-top:8px">${S.ttAll ? "Show fewer" : `See all ${need.length}`}</a>` : "")
+            : `<p class="good" style="margin:6px 0 0">Nobody flagged right now.</p>`}</div>
+
+        <div class="card"><h2 style="margin:0">Weakest CED topics</h2>
+          <p class="mutedtxt" style="margin:4px 0 10px;font-size:.88rem">First try on finished homework questions (8+ answers).</p>
+          ${topics.length ? topics.map(t => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:nowrap">
+              <span><b>${esc(t.k)}</b> ${esc(t.name)}</span><b class="ttpct ${pctCls(t.pct)}" style="font-size:1rem">${t.pct}%</b></div>
+              ${bar(t.pct, 100, t.pct < 50 ? "var(--bad)" : t.pct < 75 ? "var(--orange)" : "var(--good)")}<div class="mutedtxt" style="font-size:.8rem">${t.n} answers</div></div>`).join("")
+              + `<a href="#" data-ttgo="insights">Open Question insights</a>`
+            : `<p class="mutedtxt">Shows up once students have finished more homework.</p>`}</div>
+
+        <div class="card"><h2 style="margin:0">Now and next</h2>
+          <div class="ttnext">
+            ${ms > 0 ? `<div class="ttcd"><b>${dLeft}</b><span>day${dLeft === 1 ? "" : "s"}, ${hLeft} hr until the AP Statistics exam<br><small>Tue, May 11 at 12:00 PM · about ${schoolLeft} school days left</small></span></div>`
+                     : `<div class="ttcd"><span>AP Statistics exam day. Good luck, Wolves!</span></div>`}
+            ${nextDue ? `<div class="row" style="gap:10px;flex-wrap:nowrap"><span class="ttdate">${fmtD(nextDue.d.due)}</span><span style="flex:1">${esc(asgName(nextDue.a))} due ${ttWhen(nextDue.d.due).split(", ").slice(-1)[0]}${many && chosen.length > 1 ? ` <span class="mutedtxt">(${esc(nextDue.c.label || nextDue.c.id)})</span>` : ""}</span></div>` : ""}
+            ${nextOpen ? `<div class="row" style="gap:10px;flex-wrap:nowrap"><span class="ttdate">${fmtD(nextOpen.d.opens)}</span><span style="flex:1">${esc(asgName(nextOpen.a))} opens${many && chosen.length > 1 ? ` <span class="mutedtxt">(${esc(nextOpen.c.label || nextOpen.c.id)})</span>` : ""}</span></div>` : ""}
+            <div class="row" style="gap:12px;flex-wrap:wrap"><a href="#" data-ttgo="grades">📒 Gradebook</a><a href="#" data-ttgo="schedule">📅 Schedule</a><a href="#" data-ttpresent="">🎬 Present</a>${S.tmMe && !S.tmMe.tests_on ? "" : `<a href="#" data-ttgo="tests:live">📝 Tests</a>`}<a href="#" data-ttgo="corr">✏️ Test corrections</a></div>
+          </div></div>
+      </div>
+    </div>`}`;
+  app.querySelectorAll("[data-ttsec]").forEach(b => b.onclick = () => { S.sec = b.dataset.ttsec; ss.set("aps_tsec", S.sec); S.ttAll = false; renderToday(); });
+  app.querySelectorAll("[data-ttprog]").forEach(a => a.onclick = e => { e.preventDefault(); S.sec = a.dataset.ttprog; ss.set("aps_tsec", S.sec); S.gstat = "all"; S.gasg = "all"; S.gq = ""; goTab("grades"); });
+  app.querySelectorAll("[data-ttins]").forEach(a => a.onclick = e => { e.preventDefault(); S.insightA = a.dataset.ttins; S.waPart = null; goTab("insights"); });
+  app.querySelectorAll("[data-ttgo]").forEach(a => a.onclick = e => { e.preventDefault(); goTab(a.dataset.ttgo); });
+  app.querySelectorAll("[data-ttpresent]").forEach(a => a.onclick = e => { e.preventDefault(); const id = a.dataset.ttpresent || (currentAssignment() || {}).id;
+    window.open("present.html" + (id ? "?a=" + encodeURIComponent(id) : ""), "_blank"); });
+  app.querySelectorAll("[data-ttwork]").forEach(a => a.onclick = e => { e.preventDefault(); detail(+a.dataset.ttwork, a.dataset.a); });
+  app.querySelectorAll("[data-ttmail]").forEach(a => a.onclick = e => { e.preventDefault(); const s = stus.find(x => x.id === +a.dataset.ttmail);
+    const x = need.find(n => n.s.id === s.id); const about = x && x.i.missing.length ? x.i.missing : openedFor(s.section);
+    emailStudents([s], sm, about, null, `From Today: ${s.first} ${s.last} (${SL(s.section)}), about ${about.map(asgName).join(", ") || "their homework"}`); });
+  const all = document.getElementById("ttall"); if (all) all.onclick = e => { e.preventDefault(); S.ttAll = !S.ttAll; renderToday(); };
+}
+
 // ---------------- EMAIL STUDENTS ----------------
 // Builds Outlook drafts (web or desktop app) from the students currently shown in the gradebook,
 // about the assignment(s) in focus (one picked assignment, or every assignment in the unit).
@@ -662,7 +853,7 @@ const MAIL_DEFAULTS = {
   student: { subject: "Your AP Stats homework status",
          body: "Hi {first},\n\nHere's where you stand on AP Stats homework:\n{status}\n\nLog in at bit.ly/APStatsHW to keep going. If you get stuck, Hint 1 is free on every question, and a Study Hub link appears after 2 wrong tries.\n\n{teacher}" }
 };
-function emailStudents(list, sm, as, one) {
+function emailStudents(list, sm, as, one, from) {   // from: optional line saying where the list came from (e.g. the Today page)
   const teacher = S.data.me ? S.data.me.name : "";
   const withEmail = list.filter(x => x.email), noEmail = list.filter(x => !x.email);
   if (!S.mail) { let saved = null; try { saved = JSON.parse(localStorage.getItem("aps_mail") || "null"); } catch (e) {}
@@ -743,7 +934,7 @@ function emailStudents(list, sm, as, one) {
       student: "A personal email for each student, opened one at a time. Placeholders: {first}, {status} (their progress and pace on " + (one ? asgName(one) : "each open assignment") + "), {teacher}." }[S.mail.mode];
     ov.innerHTML = `<div class="modal" style="max-width:760px">
       <h2><span>✉ Email ${list.length} student${list.length === 1 ? "" : "s"}</span><button class="x" id="cl">×</button></h2>
-      <p class="mutedtxt" style="margin-top:-6px">From the gradebook list you have showing: ${esc(S.sec === "all" ? "all sections" : SL(S.sec))}, ${esc(one ? asgName(one) : "all of Unit " + S.unit)}. Each draft opens in Outlook so you can read it and press Send.</p>
+      <p class="mutedtxt" style="margin-top:-6px">${from ? esc(from) : `From the gradebook list you have showing: ${esc(S.sec === "all" ? "all sections" : SL(S.sec))}, ${esc(one ? asgName(one) : "all of Unit " + S.unit)}`}. Each draft opens in Outlook so you can read it and press Send.</p>
       ${noEmail.length ? `<div class="err" style="font-weight:500">No email on file for ${noEmail.map(x => esc(x.first + " " + x.last)).join(", ")}. Add it on the Roster & PINs tab.</div>` : ""}
       <div class="rrow"><span class="rlab">Send as</span><div class="seg">
         <button data-mode="behind" class="${S.mail.mode === "behind" ? "on" : ""}">Behind, by assignment</button>
