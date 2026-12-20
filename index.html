@@ -26,6 +26,29 @@
   main{max-width:860px;margin:0 auto;padding:24px 16px 80px}
   h1{font-size:1.5rem;margin:0 0 4px} h2{font-size:1.2rem;margin:0}
   .sub{color:var(--muted);margin:0 0 20px}
+  .hm-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+  .hm-stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center}
+  .hm-stat>b{font-size:1.7rem;line-height:1;color:var(--blue-dk);white-space:nowrap}.hm-stat>b small{font-size:1rem;color:var(--muted)}
+  .hm-stat span{font-weight:700;font-size:.92rem}.hm-stat span small{display:block;font-weight:500;color:var(--muted);font-size:.8rem}
+  .hm-pace{font-size:1.05rem!important;border-radius:99px;padding:6px 12px}.hm-pace.ok{background:var(--good-lt);color:var(--good)!important}.hm-pace.warn{background:var(--warn-lt);color:var(--warn)!important}.hm-pace.bad{background:var(--bad-lt);color:var(--bad)!important}
+  .hm-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}.hm-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+  @media (max-width:860px){ .hm-grid{grid-template-columns:minmax(0,1fr)} }
+  .hm-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}.hm-card h2{margin:0;font-size:1.1rem}
+  .hm-col .skills{margin:0}
+  .hm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.hm-h a{font-weight:700;color:var(--blue-dk);text-decoration:none;font-size:.92rem}
+  .hm-late{background:var(--bad-lt);color:var(--bad);font-weight:700;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:.92rem}
+  .hm-next{margin:10px 0 0;color:var(--muted);font-size:.92rem}
+  .hm-bars{display:flex;gap:8px;align-items:flex-end;overflow-x:auto;padding-bottom:2px}
+  .hm-barw{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:38px;flex:1}.hm-barw span{font-weight:800;font-size:.8rem}.hm-barw small{font-size:.68rem;color:var(--muted);text-align:center;line-height:1.1}
+  .hm-bar{height:110px;width:100%;max-width:34px;background:#EEF2F5;border-radius:7px;display:flex;align-items:flex-end;overflow:hidden}
+  .hm-bar i{display:block;width:100%;border-radius:7px 7px 0 0}.hm-bar i.hi{background:var(--blue)}.hm-bar i.mid{background:#F5A04A}.hm-bar i.lo{background:var(--orange)}
+  .hm-up{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.hm-up:first-of-type{border-top:0}
+  .hm-date{background:var(--orange-lt);color:#A84500;border-radius:8px;padding:4px 8px;font-weight:800;font-size:.82rem;white-space:nowrap}
+  .hm-study{font-weight:700;color:var(--blue-dk);text-decoration:none;border:1.5px solid var(--blue);border-radius:9px;padding:5px 10px;font-size:.85rem;white-space:nowrap}
+  .hm-live{display:block;text-decoration:none;color:var(--blue-dk);background:var(--blue-lt);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:.9rem}.hm-live.red{background:var(--bad-lt);color:var(--bad)}
+  .hm-cd{display:flex;gap:12px;align-items:center;background:var(--blue-dk);color:#fff;border-radius:12px;padding:10px 14px;border-bottom:3px solid var(--orange);margin-top:12px}
+  .hm-cd b{font-size:1.9rem;line-height:1}.hm-cd span{font-weight:600;font-size:.92rem}.hm-cd small{display:block;opacity:.85;font-weight:500}
+  @media (max-width:640px){ .hm-stats{grid-template-columns:1fr} .hm-stat>b{min-width:70px} }
   .skills{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:14px;padding:14px 16px;margin:0 0 20px}
   .skills h2{margin:0;font-size:1.1rem}
   .skills .sk-sub{color:var(--muted);font-size:.9rem;margin:2px 0 10px}
@@ -300,6 +323,7 @@
 </div>
 <div id="zoom" role="dialog" aria-label="Enlarged figure"><img alt=""></div>
 
+<script src="pacing.js"></script>
 <script>
 // ====== SETTINGS ======
 const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
@@ -500,13 +524,25 @@ async function showList() {
   document.getElementById("lo").onclick = logout;
   if (location.hash === "#corrections") return showCorrections();
   if (location.hash === "#tests" || location.hash === "#assessments") return showTests();
+  const page = location.hash === "#homework" ? "hw" : location.hash ? "home" : (state.lastPage || "home");
+  state.lastPage = page;
+  const preview = d.is_test ? `<div class="banner">Teacher preview: you're the hidden Test Student. Every assignment is open, and nothing here counts.</div>` : "";
+  if (page === "home") {
+    app.innerHTML = `${preview}${tabsHTML("home")}
+      <div class="hm-head"><div class="sub" style="margin:0;font-weight:600">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" })}</div>
+        <h1 style="margin:2px 0 14px">Hi, ${esc(String(d.name).split(" ")[0])} 👋</h1></div>
+      ${homeHTML(d, false)}`;
+    app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
+    app.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); goPage(a.dataset.go); });
+    wireTabs(); skillsCard(); homeLive();
+    return;
+  }
   app.innerHTML = `
-    ${d.is_test ? `<div class="banner">Teacher preview: you're the hidden Test Student. Every assignment is open, and nothing here counts.</div>` : ""}
+    ${preview}
     ${tabsHTML("hw")}
     <h1>Your homework</h1>
     <p class="sub">Each assignment is worth 100 points. Longer assignments are split into days so you can work a little after each class.</p>
     <div id="corrline"></div>
-    <div id="skillsbox"></div>
     ${homeworkSections(d)}
     ${d.is_test ? "" : `<div class="sharebox"><div><b>👪 Share your progress with a parent</b><br><span>Make a private, view-only link they can open anytime. It shows your scores, not your answers.</span></div>
       <button class="btn alt" id="share">Get parent link</button></div>`}`;
@@ -514,7 +550,6 @@ async function showList() {
   app.querySelectorAll(".acard").forEach(b => b.onclick = () => showAssignment(b.dataset.id));
   wireTabs();
   corrReminder();
-  skillsCard();
 }
 
 // "Skills to practice": skills under 70% across the student's unit tests (and later evidence), with a study hub link for each
@@ -541,15 +576,12 @@ async function skillsCard() {
 // ---------------- TABS: Homework | Assessments (Tests · Test corrections) ----------------
 function tabsHTML(on) {
   const asm = on === "tests" || on === "corr";
-  return `<div class="tabs"><button data-tab="hw" class="${on === "hw" ? "on" : ""}">Homework</button><button data-tab="asm" class="${asm ? "on" : ""}">Assessments</button></div>`
+  return `<div class="tabs"><button data-tab="home" class="${on === "home" ? "on" : ""}">🏠 Home</button><button data-tab="hw" class="${on === "hw" ? "on" : ""}">Homework</button><button data-tab="asm" class="${asm ? "on" : ""}">Assessments</button></div>`
     + (asm ? `<div class="subtabs"><button data-tab="tests" class="${on === "tests" ? "on" : ""}">Tests</button><button data-tab="corr" class="${on === "corr" ? "on" : ""}">Test corrections</button></div>` : "");
 }
 function wireTabs() {
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
-    const t = b.dataset.tab === "asm" ? (state.asmLast || "tests") : b.dataset.tab;
-    if (t === "corr") { state.asmLast = "corr"; history.replaceState(null, "", "#corrections"); showCorrections(); }
-    else if (t === "tests") { state.asmLast = "tests"; history.replaceState(null, "", "#tests"); showTests(); }
-    else { history.replaceState(null, "", location.pathname + location.search); showList(); }
+    goPage(b.dataset.tab === "asm" ? (state.asmLast || "tests") : b.dataset.tab);
   });
 }
 
@@ -662,6 +694,106 @@ function homeworkSections(d) {
       <div class="alist">${cards(past)}</div></details>` : ""}`;
 }
 
+// ---------------- HOME (student dashboard) ----------------
+// Homework status, what's coming up (from the pacing calendar for the student's A/B day and block), skills to practice,
+// scores so far, and the AP exam countdown. Built only from what the page already loads. Parents see a read-only version.
+const AP_EXAM = new Date("2027-05-11T12:00:00-04:00");   // AP Statistics: Tue May 11, 2027, afternoon session (College Board 2027 schedule)
+const HUBS = { "1a": "https://matthewcrouch-cms.github.io/APStatsUnit1aStudyHub/", "1b": "https://matthewcrouch-cms.github.io/APStatsUnit1bStudyHub/",
+  "2a": "https://matthewcrouch-cms.github.io/Unit-2a-Review/", "2b": "https://matthewcrouch-cms.github.io/Unit-2b-Review/",
+  "5": "https://matthewcrouch-cms.github.io/AP-Stats-Unit-5-Study-Hub/", "mid": "https://matthewcrouch-cms.github.io/APStats-MidtermReviewHub/" };
+const todayET = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const ymdLabel = ymd => new Date(ymd + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const daysUntil = ymd => Math.round((new Date(ymd + "T12:00") - new Date(todayET() + "T12:00")) / 864e5);
+// Quizzes, tests, project assessments and midterms on the pacing calendar for this class (A/B day; midterms by block)
+function upcomingAssessments(section, n = 3) {
+  if (typeof PACING === "undefined" || !section) return [];
+  const m = String(section).match(/(\d)\s*-?\s*([AB])\b/i); if (!m) return [];   // section ids look like "1A": block 1, A day
+  const block = +m[1], day = m[2].toUpperCase(), today = todayET(), out = [];
+  for (const r of PACING) {
+    if (r.date < today) continue;
+    const t = r.topic, mid = /midterm/i.test(t) && !/review/i.test(t);
+    if (!mid && !/\b(quiz|test|project assessment)\b/i.test(t)) continue;
+    if (/make-?up|review|practice test/i.test(t) && !/quiz/i.test(t)) continue;
+    if (mid) {                                         // "Assume Midterms (Blocks 1+2)", "Exams + Block 3 Midterm": by block, any day
+      const bl = (t.match(/blocks?\s*([\d+\s,&and]+)/i) || [])[1];
+      const blocks = bl ? bl.match(/\d/g).map(Number) : [];
+      if (blocks.length ? !blocks.includes(block) : r.day !== day) continue;
+      if (blocks.length && blocks.length > 1 && r.day !== day) continue;   // shared block slots still follow the A/B day
+    } else if (r.day !== day) continue;
+    const code = (t.match(/^(\d)([AB])?\.\d+/i) || []), unit = code[1] ? code[1] + (code[2] || "").toLowerCase() : null;
+    const kind = mid ? "Midterm" : /project/i.test(t) ? "Project assessment" : /test/i.test(t) ? "Test" : "Quiz";
+    const name = mid ? "Midterm exam" : `Unit ${unit || ""} ${kind}`.replace(/\s+/g, " ");
+    if (out.some(x => x.name === name)) continue;
+    out.push({ date: r.date, name, kind, tbd: /assume/i.test(t), hub: mid ? HUBS.mid : HUBS[unit] || HUBS[unit && unit[0]] || "study-hubs.html" });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+function homeHTML(d, parent) {
+  const now = new Date(), as = d.assignments.slice().sort((x, y) => x.sort - y.sort);
+  const isDue = a => a.due && a.due !== "infinity" && new Date(a.due) < now;
+  const done = a => !a.parts || a.done >= a.parts;
+  const due = as.filter(isDue), avg = due.length ? due.reduce((t, a) => t + (+a.score || 0), 0) / due.length : null;
+  const opened = as.filter(a => a.status !== "upcoming"), finished = opened.filter(done);
+  const late = as.filter(a => !done(a) && (a.status === "late" || (a.status === "open" && isDue(a))));
+  const now_ = as.filter(a => a.status === "open" && !isDue(a) && !done(a)).sort((x, y) => new Date(x.due) - new Date(y.due));
+  const next = as.filter(a => a.status === "upcoming").sort((x, y) => new Date(x.opens) - new Date(y.opens))[0];
+  const behindNow = now_.filter(a => { const c = a.days && a.days.length ? curDay(a.days) : null; return c && c.target && c.target < todayET() && c.done < c.parts; });
+  const pace = late.length ? { cls: "bad", t: `${late.length} past due` } : behindNow.length ? { cls: "warn", t: "Behind pace" } : { cls: "ok", t: "On pace ✓" };
+  const who = parent ? esc(d.name) : "you";
+  const up = upcomingAssessments(d.section);
+  const ms = AP_EXAM - now, dLeft = Math.max(0, Math.floor(ms / 864e5)), hLeft = Math.max(0, Math.floor(ms / 36e5) % 24);
+  const sc = due.slice(-12);
+  return `
+    <div class="hm-stats">
+      <div class="hm-stat"><b>${avg != null ? Math.round(avg) + "%" : "—"}</b><span>Homework average<small>${due.length} assignment${due.length === 1 ? "" : "s"} due so far</small></span></div>
+      <div class="hm-stat"><b>${finished.length}<small> / ${opened.length}</small></b><span>Assignments finished<small>of the ones opened</small></span></div>
+      <div class="hm-stat"><b class="hm-pace ${pace.cls}">${pace.t}</b><span>${late.length ? (parent ? "Late work can still earn points until it closes" : `Finish ${late.length === 1 ? "it" : "them"} as soon as you can`) : behindNow.length ? (parent ? "Behind this assignment's Day target" : "Catch up on today's Day target") : (parent ? "Nothing past due" : "Keep it up")}<small>Late work loses 2% per school day</small></span></div>
+    </div>
+    <div class="hm-grid">
+      <div class="hm-col">
+        <div class="hm-card"><div class="hm-h"><h2>Homework right now</h2>${parent ? "" : `<a href="#homework" data-go="hw">All homework →</a>`}</div>
+          ${late.length ? `<div class="hm-late">⚠️ Past due: ${late.map(a => esc(a.title)).join(", ")}</div>` : ""}
+          ${[...late, ...now_].length ? `<div class="alist${parent ? " ro" : ""}">${[...late, ...now_].slice(0, 3).map(acard).join("")}</div>`
+            : `<p class="sub" style="margin:4px 0 0">🎉 Nothing to do right now${opened.length && finished.length === opened.length ? ": every open assignment is finished" : ""}.</p>`}
+          ${next ? `<p class="hm-next">Next up: <b>${esc(next.title)}</b> opens ${fmtDate(next.opens)}</p>` : ""}</div>
+        ${parent ? "" : `<div id="skillsbox"></div>`}
+        <div class="hm-card"><h2>${parent ? "Scores so far" : "My scores so far"}</h2>
+          ${sc.length ? `<p class="sub" style="margin:2px 0 10px">Each homework assignment that's been due${due.length > sc.length ? " (the last 12)" : ""}, out of 100.</p>
+            <div class="hm-bars" role="img" aria-label="Homework scores">${sc.map(a => `<div class="hm-barw" title="${esc(a.title)}: ${fmt(a.score)}"><span>${Math.round(+a.score || 0)}</span>
+              <div class="hm-bar"><i class="${+a.score >= 80 ? "hi" : +a.score >= 60 ? "mid" : "lo"}" style="height:${Math.max(3, +a.score || 0)}%"></i></div><small>${esc(shortName(a))}</small></div>`).join("")}</div>`
+            : `<p class="sub" style="margin:0">Your scores show up here once homework has been due.</p>`}</div>
+      </div>
+      <div class="hm-col hm-side">
+        <div class="hm-card"><h2>Coming up</h2>
+          <div id="hmlive"></div>
+          ${up.length ? up.map(x => { const n = daysUntil(x.date); return `<div class="hm-up"><span class="hm-date">${esc(ymdLabel(x.date))}</span>
+              <div style="flex:1"><b>${esc(x.name)}</b><div class="sub" style="margin:0;font-size:.85rem">${n === 0 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`}${x.tbd ? " · date may change" : ""}</div></div>
+              ${parent ? "" : `<a class="hm-study" href="${esc(x.hub)}" target="_blank" rel="noopener">Study →</a>`}</div>`; }).join("")
+            : `<p class="sub" style="margin:4px 0 0">No quizzes or tests on the calendar right now.</p>`}
+          ${ms > 0 ? `<div class="hm-cd"><b>${dLeft}</b><span>day${dLeft === 1 ? "" : "s"}, ${hLeft} hr until the AP Statistics exam<small>Tue, May 11 · afternoon</small></span></div>` : ""}
+        </div>
+      </div>
+    </div>`;
+}
+const shortName = a => { const t = String(a.title).replace(/^HW:\s*/i, ""), m = t.match(/^\d[AB]?\.\d+/i); return m ? m[0] : t.split(/\s+/).slice(0, 2).join(" "); };
+async function homeLive() {   // open tests and open corrections go at the top of "Coming up"
+  const [h, tm] = await Promise.all([rpc("apc_student_home", { p_token: state.token }).catch(() => null), rpc("tm_student_home", { p_token: state.token }).catch(() => null)]);
+  const el = document.getElementById("hmlive"); if (!el) return;
+  const live = ((tm && tm.tests) || []).filter(t => t.status !== "submitted" && (t.open || t.status === "active" || t.status === "paused"));
+  const corr = ((h && h.tests) || []).filter(t => t.status !== "complete" && t.open !== false);
+  el.innerHTML = live.map(t => `<a class="hm-live red" href="#tests" data-go="tests">🔴 <b>${esc(t.title)}</b> is open now →</a>`).join("")
+    + corr.map(t => `<a class="hm-live" href="#corrections" data-go="corr">📝 <b>${esc(t.title)}</b> corrections are open: earn 15 points back →</a>`).join("");
+  el.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); goPage(a.dataset.go); });
+}
+function goPage(p) {
+  if (p === "tests") { state.asmLast = "tests"; history.replaceState(null, "", "#tests"); return showTests(); }
+  if (p === "corr") { state.asmLast = "corr"; history.replaceState(null, "", "#corrections"); return showCorrections(); }
+  state.lastPage = p === "hw" ? "hw" : "home";
+  history.replaceState(null, "", location.pathname + location.search + (p === "hw" ? "#homework" : ""));
+  showList();
+}
+
 // ---------------- PARENT LINK ----------------
 async function shareParent(fresh) {
   let r;
@@ -698,13 +830,12 @@ async function showParent(key) {
   let d;
   try { d = await rpc("aps_parent_view", { p_key: key }); } catch (e) { app.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   if (d.error) { app.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
-  const due = d.assignments.filter(a => a.due && a.due !== "infinity" && new Date(a.due) < new Date());
-  const avg = due.length ? due.reduce((s, a) => s + (+a.score || 0), 0) / due.length : null;
   app.innerHTML = `
     <div class="banner info">👪 <b>View only.</b> This page shows ${esc(d.name)}'s homework progress. Answers aren't shown, and nothing here can be changed.</div>
     <h1>${esc(d.name)}'s AP Statistics homework</h1>
-    <p class="sub">${esc(d.teacher || "")} · Class ${esc(d.section)} · Each assignment is worth 100 points.
-      ${avg != null ? `<br><b>Average on homework that's been due so far: ${fmt(avg)}%</b> (${due.length} assignment${due.length === 1 ? "" : "s"})` : ""}</p>
+    <p class="sub">${esc(d.teacher || "")} · Class ${esc(d.section)} · Each assignment is worth 100 points.</p>
+    ${homeHTML(d, true)}
+    <h2 class="lhead">All homework</h2>
     <div class="ro">${homeworkSections(d)}</div>
     <div id="pcorr"></div>
     <p class="sub" style="margin-top:24px">Questions about homework? Contact ${esc(d.teacher || "your student's teacher")}. · <a href="help.html" target="_blank" rel="noopener">How the homework site works</a></p>`;
