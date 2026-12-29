@@ -87,6 +87,9 @@
   .overlay{position:fixed;inset:0;background:rgba(15,25,35,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
   .modal{background:#fff;border-radius:16px;padding:20px 22px;max-width:480px;width:100%}
 </style>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script defer src="katex/katex.min.js"></script>
+<script defer src="katex/auto-render.min.js"></script>
 </head>
 <body>
 <header>
@@ -95,6 +98,7 @@
 </header>
 <main id="app"><div class="center">Loading…</div></main>
 
+<script src="math.js"></script>
 <script>
 // ====== SETTINGS ======
 const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";

@@ -306,6 +306,9 @@
   @media (max-width:560px){ .answer,.actions,.hint,.fb,.confirm{margin-left:0} .maxpct{margin-left:0;width:100%}
     #calc{left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;height:62vh!important;resize:none} }
 </style>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script defer src="katex/katex.min.js"></script>
+<script defer src="katex/auto-render.min.js"></script>
 </head>
 <body>
 <header>
@@ -324,6 +327,7 @@
 <div id="zoom" role="dialog" aria-label="Enlarged figure"><img alt=""></div>
 
 <script src="pacing.js"></script>
+<script src="math.js"></script>
 <script>
 // ====== SETTINGS ======
 const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
@@ -1208,6 +1212,7 @@ function annSyncClear() {            // show each problem's Clear button only wh
 // --- drawing highlights from saved character offsets ---
 const annRoot = key => app.querySelector(`[data-ann="${CSS.escape(key)}"]`);
 function annApply(root) {
+  if (window.apsMath) apsMath(root);   // offsets are measured with math already drawn
   root.querySelectorAll("mark.hl").forEach(m => m.replaceWith(...m.childNodes));
   root.normalize(); root.dataset.annok = "1";
   const key = root.dataset.ann, list = (ANN.data.hl[key] || []).map((h, i) => ({ h, i })).sort((a, b) => a.h.s - b.h.s);
@@ -1217,7 +1222,7 @@ function annApply(root) {
     let pos = 0;
     for (const n of nodes) {
       const len = n.data.length, a = Math.max(h.s, pos), b = Math.min(h.e, pos + len);
-      const bad = /^(TABLE|TBODY|THEAD|TR|COLGROUP)$/.test(n.parentNode.nodeName);
+      const bad = /^(TABLE|TBODY|THEAD|TR|COLGROUP)$/.test(n.parentNode.nodeName) || !!n.parentElement.closest(".katex");
       if (a < b && !bad && n.data.slice(a - pos, b - pos).trim()) {
         let t = n;
         if (b - pos < len) t.splitText(b - pos);
