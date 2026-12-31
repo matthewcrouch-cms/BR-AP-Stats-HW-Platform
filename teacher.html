@@ -1588,6 +1588,32 @@ function download(name, rows) {
 }
 const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 
+// Match platform assignments to Canvas gradebook columns. Compares whole names with numbers kept ("Part 1" ≠ "Part 2"),
+// requires every number in one name to appear in the other, and gives each Canvas column to at most one assignment.
+function canvasGuess(cs, canvasCols) {
+  const tk = s => String(s || "").replace(/\(\d+\)\s*$/, "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\bhw\b|\bhomework\b/g, " ").replace(/[^a-z0-9.]+/g, " ").trim().split(" ").filter(Boolean);
+  const nums = ws => ws.filter(w => /\d/.test(w));
+  const score = (names, h) => {
+    const C = tk(h); let best = 0;
+    names.forEach(n => {
+      const A = tk(n); if (!A.length || !C.length) return;
+      if (A.join(" ") === C.join(" ")) { best = 2; return; }
+      const an = nums(A), cn = nums(C);
+      if (an.some(w => !cn.includes(w)) || cn.some(w => !an.includes(w))) return;   // different unit/part numbers → no match
+      const common = A.filter(w => C.includes(w)).length;
+      best = Math.max(best, 2 * common / (A.length + C.length));
+    });
+    return best;
+  };
+  const pairs = [];
+  cs.forEach(a => canvasCols.forEach(c => { const v = score([a.title, a.canvas, a.short], c.h); if (v >= 0.5) pairs.push({ a: a.key, c, v }); }));
+  pairs.sort((x, y) => y.v - x.v);
+  const out = {}, used = new Set();
+  pairs.forEach(p => { if (!(p.a in out) && !used.has(p.c.i)) { out[p.a] = p.c; used.add(p.c.i); } });
+  return out;
+}
+
 function renderExport() {
   const up = unitPicker();
   const byGroup = S.gview === "groups";
@@ -1631,8 +1657,9 @@ function renderExport() {
     if (idEnd < 0) idEnd = Math.max(1, head.findIndex(h => norm(h) === "sis login id"));
     const canvasCols = head.slice(idEnd + 1).map((h, i) => ({ h, i: i + idEnd + 1 })).filter(c => /\(\d+\)\s*$/.test(c.h));
     const cs = chosen();
+    const guesses = canvasGuess(cs, canvasCols);
     box.innerHTML = `<div class="card" style="margin-top:12px;background:#FAFCFE">
-      ${cs.map(a => { const guess = canvasCols.find(c => norm(c.h).includes(norm(a.canvas).slice(0, 10)));
+      ${cs.map(a => { const guess = guesses[a.key];
         return `<div class="row" style="margin:6px 0"><b style="min-width:300px">${esc(a.title)}</b> →
           <select data-a="${a.key}"><option value="new">➕ New column: "${esc(a.canvas)}"</option>
           ${canvasCols.map(c => `<option value="${c.i}" ${guess && guess.i === c.i ? "selected" : ""}>${esc(c.h)}</option>`).join("")}</select></div>`; }).join("")}
