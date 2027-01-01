@@ -1193,15 +1193,15 @@ const FAM_DEFAULTS = {
   corrections: "Test corrections for the {corrections test}: {corrections status}",
   topics: "Skills worth reviewing: {weak topics}.",
   link_yes: "You can see {first}'s homework scores and due dates anytime on this private, view-only page: {parent link}",
-  link_no: "You can also follow {first}'s homework progress anytime. Ask {first} to log in to our class website, tap \"Get parent link\" on their Home page, and send you the private, view-only link it makes."
+  link_no: "You can also follow {first}'s homework progress anytime. Ask {first} to log in to our class website, tap \"Get parent link\" on {their} Home page, and send you the private, view-only link it makes."
 };
 const FAM_PARTS = [["subject", "Subject", 1], ["body", "Email", 12], ["on_track", "{status} when on track", 3], ["behind", "{status} when behind", 4], ["makeup", "{make-up} (late work can still be made up)", 2],
   ["tests", "{tests} (released Test mode scores)", 2], ["corrections", "{corrections} (only when the test score was under 80%)", 3], ["topics", "{topics} (skills to review)", 2],
   ["link_yes", "{link} when the student has a parent link", 2], ["link_no", "{link} when they don't have one yet", 3]];
-const FAM_BLANKS = ["first", "last", "done", "due", "average", "missing", "make-up date", "test scores", "corrections test", "corrections status", "weak topics", "AP days", "parent link", "teacher", "status", "make-up", "tests", "corrections", "topics", "link"];
+const FAM_BLANKS = ["first", "last", "done", "due", "average", "missing", "make-up date", "test scores", "corrections test", "corrections status", "weak topics", "AP days", "parent link", "teacher", "they", "them", "their", "They", "Their", "status", "make-up", "tests", "corrections", "topics", "link"];
 const famKey = () => "aps_family_tpl_" + (S.data.me ? S.data.me.id : 0);
 function famTpl() { let t = null; try { t = JSON.parse(localStorage.getItem(famKey()) || "null"); } catch (e) {} return Object.assign({}, FAM_DEFAULTS, t || {}); }
-function famCfg() { if (!S.famCfg) { let c = null; try { c = JSON.parse(localStorage.getItem("aps_family_cfg") || "null"); } catch (e) {} S.famCfg = Object.assign({ app: "app", who: "all", me: "", test: true }, c || {}); } return S.famCfg; }
+function famCfg() { if (!S.famCfg) { let c = null; try { c = JSON.parse(localStorage.getItem("aps_family_cfg") || "null"); } catch (e) {} S.famCfg = Object.assign({ app: "app", who: "all", to: "parents", me: "", test: true }, c || {}); } return S.famCfg; }
 const famSaveCfg = () => { try { localStorage.setItem("aps_family_cfg", JSON.stringify(S.famCfg)); } catch (e) {} };
 const famSiteBase = () => location.href.replace(/[?#].*$/, "").replace(/teacher\.html$/, "");
 
@@ -1230,7 +1230,7 @@ function famInfo(x, sm, extra) {
   }
   const corr = ex.corr && ex.corr.pct != null && +ex.corr.pct < 80 ? ex.corr : null;
   return { due: due.length, done, avg: due.length ? r1(tot / due.length) : null, missing, behindNow, behind: missing.length > 0 || behindNow.length > 0,
-           makeup: open[0] || null, weak, tests: ex.tests || [], corr, key: ex.parent_key || null, emails: ex.emails || [], last_at: ex.last_at, last_kind: ex.last_kind };
+           makeup: open[0] || null, weak, tests: ex.tests || [], corr, key: ex.parent_key || null, pron: ex.pronouns || "they", emails: ex.emails || [], last_at: ex.last_at, last_kind: ex.last_kind };
 }
 function famEmail(x, fi, tpl) {
   const teacher = S.data.me ? S.data.me.name : "";
@@ -1240,6 +1240,8 @@ function famEmail(x, fi, tpl) {
     "test scores": fi.tests.map(t => `• ${t.title}: ${r1(100 * t.score / t.possible)}%`).join("\n"),
     "corrections test": fi.corr ? fi.corr.title : "",
     "corrections status": !fi.corr ? "" : fi.corr.status === "finished" ? `${x.first} finished them and earned the 15 points back. ✓` : (fi.corr.status === "started" ? `${x.first} has started but hasn't finished them yet.` : `${x.first} hasn't started them yet.`) + " Finishing them earns 15 points back on that test.",
+    ...(() => { const w = { he: ["he", "him", "his"], she: ["she", "her", "her"] }[fi.pron] || ["they", "them", "their"], up = t => t[0].toUpperCase() + t.slice(1);
+      return { they: w[0], them: w[1], their: w[2], They: up(w[0]), Their: up(w[2]) }; })(),
     "weak topics": fi.weak.join("; "), "parent link": fi.key ? famSiteBase() + "?parent=" + encodeURIComponent(fi.key) : "" };
   const fill = t => String(t || "").replace(/\{([\w -]+)\}/g, (m, k) => v[k] != null ? v[k] : m);
   v["make-up"] = fi.missing.length && fi.makeup ? fill(tpl.makeup) : "";
@@ -1302,7 +1304,10 @@ async function renderFamily() {
     .filter(r => cfg.who === "all" || r.fi.behind)
     .sort((p, q) => (q.fi.behind - p.fi.behind) || (q.fi.missing.length - p.fi.missing.length) || p.x.last.localeCompare(q.x.last) || p.x.first.localeCompare(q.x.first));
   const opened = S.famOpened || (S.famOpened = new Set());
-  const emailsOf = r => (by.get(r.x.id) || {}).emails || [];
+  const parentsOf = r => (by.get(r.x.id) || {}).emails || [];
+  const emailsOf = r => { const st = r.x.email ? [String(r.x.email).toLowerCase()] : [];     // who it goes to: the To setting
+    return [...new Set(cfg.to === "student" ? st : cfg.to === "both" ? [...parentsOf(r), ...st] : parentsOf(r))]; };
+  const toLabel = { parents: "parent email", student: "student email", both: "email" }[cfg.to] || "email";
   const url = (to, m, app) => {
     if (app === "web") return "https://outlook.office.com/mail/deeplink/compose?" + [["to", to.join(";")], ["subject", m.subject], ["body", m.body]].filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
     return "mailto:" + to.map(encodeURIComponent).join(";") + "?" + [["subject", m.subject], ["body", m.body]].map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
@@ -1312,7 +1317,7 @@ async function renderFamily() {
   // open one draft in Outlook (the desktop app cuts off long links, so the body goes to the clipboard instead)
   const openOne = async (r, toMe) => {
     const m = famEmail(r.x, r.fi, famTpl()), to = toMe ? [cfg.me] : emailsOf(r);
-    if (!to.length || !to[0]) return alertBox(toMe ? "Type your school email first (box at the top)." : `No parent email for ${r.x.first} ${r.x.last} yet.`);
+    if (!to.length || !to[0]) return alertBox(toMe ? "Type your school email first (box at the top)." : `No ${toLabel} for ${r.x.first} ${r.x.last} yet.`);
     if (cfg.app === "web") window.open(url(to, m, "web"), "_blank");
     else { let u = url(to, m, "app");
       if (u.length > 1900) { u = url(to, { subject: m.subject, body: "" }, "app"); try { await navigator.clipboard.writeText(m.body); } catch (e) {}
@@ -1327,19 +1332,22 @@ async function renderFamily() {
     app.innerHTML = `
       <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Family updates</h1>
         <p class="sub">A personal progress email for each family, built from the numbers on this dashboard. Nothing is sent from here: each one opens as a draft in your Outlook, or goes in a send file for your Power Automate flow.</p></div>
-        <div class="row"><button class="btn alt" id="fedit">✏️ Edit email</button><button class="btn alt" id="fpaste" ${rows ? "" : "disabled"}>📋 Paste parent emails</button></div></div>
+        <div class="row"><button class="btn alt" id="fedit">✏️ Edit email</button><button class="btn alt" id="fpaste" ${rows ? "" : "disabled"}>📋 Paste parent emails &amp; pronouns</button></div></div>
       ${err ? `<div class="err" style="font-weight:500">Parent emails aren't set up yet (${esc(err)}). Run <b>52_family_updates.sql</b> in Supabase → SQL Editor, then refresh. You can still preview the emails.</div>` : ""}
       <div class="card rtools">
         <div class="rrow" style="margin-top:0"><span class="rlab">Class</span><div class="chips">
           <button class="chip ${S.sec === "all" ? "on" : ""}" data-fsec="all">All <span>${secCount("all")}</span></button>
           ${S.data.sections.map(c => `<button class="chip ${S.sec === c.id ? "on" : ""}" data-fsec="${esc(c.id)}">${esc(c.label || c.id)} <span>${secCount(c.id)}</span></button>`).join("")}</div></div>
+        <div class="rrow"><span class="rlab">To</span><select id="fto" aria-label="Who gets the email">
+          <option value="parents" ${cfg.to === "parents" ? "selected" : ""}>Parents only</option><option value="both" ${cfg.to === "both" ? "selected" : ""}>Parents and student</option><option value="student" ${cfg.to === "student" ? "selected" : ""}>Student only</option></select>
+          <span class="mutedtxt" style="margin-left:8px">${cfg.to === "parents" ? "" : "Student emails come from Roster & PINs."}</span></div>
         <div class="rrow"><span class="rlab">Send to</span><div class="seg"><button data-who="all" class="${cfg.who === "all" ? "on" : ""}">Every family</button><button data-who="behind" class="${cfg.who === "behind" ? "on" : ""}">Only students who are behind</button></div></div>
         <div class="rrow"><span class="rlab">Outlook</span><div class="seg"><button data-fapp="app" class="${cfg.app === "app" ? "on" : ""}">Desktop app</button><button data-fapp="web" class="${cfg.app === "web" ? "on" : ""}">On the web</button></div>
           <label class="mutedtxt" style="margin-left:14px">Tests go to <input id="fme" type="email" placeholder="your school email" value="${esc(cfg.me)}" style="width:240px"></label></div>
       </div>
-      ${rows && noE.length ? `<div class="err" style="font-weight:500">No parent email yet for ${noE.length} student${noE.length === 1 ? "" : "s"} in this list: ${noE.slice(0, 8).map(r => esc(r.x.first + " " + r.x.last)).join(", ")}${noE.length > 8 ? "…" : ""}. Use 📋 Paste parent emails, or type them in the table.</div>` : ""}
+      ${(rows || cfg.to === "student") && noE.length ? `<div class="err" style="font-weight:500">No ${toLabel} yet for ${noE.length} student${noE.length === 1 ? "" : "s"} in this list: ${noE.slice(0, 8).map(r => esc(r.x.first + " " + r.x.last)).join(", ")}${noE.length > 8 ? "…" : ""}. Use 📋 Paste parent emails, or type them in the table.</div>` : ""}
       <div class="card">
-        <div class="row" style="justify-content:space-between;align-items:center"><b>${L.length} famil${L.length === 1 ? "y" : "ies"} · ${withE.length} with an email</b>
+        <div class="row" style="justify-content:space-between;align-items:center"><b>${L.length} student${L.length === 1 ? "" : "s"} · ${withE.length} with ${cfg.to === "both" ? "an email" : "a " + toLabel}</b>
           <div class="row"><button class="btn" id="fnext" ${next ? "" : "disabled"}>${next ? `✉️ Open next: ${esc(next.x.first + " " + next.x.last)}` : withE.length ? "All opened ✓" : "✉️ Open next"}</button>
             <button class="btn alt" id="fall" ${withE.length ? "" : "disabled"}>📬 Open all ${withE.length}</button></div></div>
         <div class="pa" style="margin-top:12px"><h2 style="margin:0 0 4px">⚡ Or send with Power Automate</h2>
@@ -1348,14 +1356,19 @@ async function renderFamily() {
           <div class="row" style="margin-top:8px;align-items:center"><button class="btn" id="fdl" ${withE.length ? "" : "disabled"}>⬇ Download send file (${cfg.test ? "test: " + Math.min(3, withE.length) : withE.length} email${!cfg.test && withE.length === 1 ? "" : "s"})</button><span class="mutedtxt" id="fmsg"></span></div></div>
       </div>
       <div class="card" style="padding:0"><div class="scroll"><table class="t"><thead><tr><th>Student</th><th>Homework</th><th>Parent email(s)</th><th>Last update</th><th></th></tr></thead><tbody>
-        ${L.map(r => `<tr><td><b>${esc(r.x.last)}</b>, ${esc(r.x.first)} <span class="tag sec">${esc(SL(r.x.section))}</span></td>
+        ${L.map(r => `<tr><td><b>${esc(r.x.last)}</b>, ${esc(r.x.first)} <span class="tag sec">${esc(SL(r.x.section))}</span>
+            <select data-fpr="${r.x.id}" title="Pronouns used in the email" style="font-size:.8rem;padding:1px 4px;margin-left:4px" ${rows ? "" : "disabled"}>${["they", "she", "he"].map(v => `<option value="${v}" ${(((by.get(r.x.id) || {}).pronouns) || "they") === v ? "selected" : ""}>${{ they: "they/them", she: "she/her", he: "he/him" }[v]}</option>`).join("")}</select></td>
           <td>${chip(r)} <span class="mutedtxt">${r.fi.done}/${r.fi.due} done</span></td>
-          <td><input type="text" data-fem="${r.x.id}" value="${esc(emailsOf(r).join("; "))}" placeholder="${rows ? "parent@example.com; another@example.com" : "run update 52 first"}" ${rows ? "" : "disabled"} style="width:100%;min-width:230px"></td>
+          <td><input type="text" data-fem="${r.x.id}" value="${esc(parentsOf(r).join("; "))}" placeholder="${rows ? "parent@example.com; another@example.com" : "run update 52 first"}" ${rows ? "" : "disabled"} style="width:100%;min-width:230px"></td>
           <td class="mutedtxt">${(by.get(r.x.id) || {}).last_at ? esc(fmtD(by.get(r.x.id).last_at)) + ((by.get(r.x.id) || {}).last_kind === "behind" ? " · behind" : " · on track") : "never"}${opened.has(r.x.id) ? " ✓" : ""}</td>
           <td style="white-space:nowrap"><button class="btn alt sm" data-fpv="${r.x.id}">👁 Preview</button> <button class="btn sm" data-fopen="${r.x.id}" ${emailsOf(r).length ? "" : "disabled"}>Open in Outlook</button></td></tr>`).join("")}
       </tbody></table></div></div>
       <p class="mutedtxt">"Last update" is the last time you opened or exported that family's email (the site can't see whether you pressed Send). Emails use the same numbers as the Gradebook: homework that's past due, anything unfinished, the released Test mode scores, the latest test corrections (only when that test's score was under 80%), and skills to review.</p>`;
     app.querySelectorAll("[data-fsec]").forEach(b => b.onclick = () => { S.sec = b.dataset.fsec; ss.set("aps_tsec", S.sec); draw(); });
+    document.getElementById("fto").onchange = e => { cfg.to = e.target.value; famSaveCfg(); draw(); };
+    app.querySelectorAll("[data-fpr]").forEach(sel => sel.onchange = async () => { const id = +sel.dataset.fpr;
+      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify([{ id, pronouns: sel.value }]) }); const e = by.get(id); if (e) e.pronouns = sel.value; else by.set(id, { id, emails: [], pronouns: sel.value }); draw(); }
+      catch (e) { alertBox(e.message); } });
     app.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { cfg.who = b.dataset.who; famSaveCfg(); draw(); });
     app.querySelectorAll("[data-fapp]").forEach(b => b.onclick = () => { cfg.app = b.dataset.fapp; famSaveCfg(); draw(); });
     document.getElementById("fme").onchange = e => { cfg.me = e.target.value.trim(); famSaveCfg(); };
@@ -1367,7 +1380,7 @@ async function renderFamily() {
       const bad = ems.filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)); if (bad.length) return alertBox(`"${bad[0]}" doesn't look like an email address.`);
       try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify([{ id, emails: ems }]) }); const e = by.get(id); if (e) e.emails = [...new Set(ems)]; else by.set(id, { id, emails: ems });
         alertBox("Saved.", true); draw(); } catch (e) { alertBox(e.message); } });
-    app.querySelectorAll("[data-fpv]").forEach(b => b.onclick = () => famPreview(L, +b.dataset.fpv, openOne));
+    app.querySelectorAll("[data-fpv]").forEach(b => b.onclick = () => famPreview(L, +b.dataset.fpv, openOne, emailsOf));
     app.querySelectorAll("[data-fopen]").forEach(b => b.onclick = () => openOne(L.find(r => r.x.id === +b.dataset.fopen)));
     const nx = document.getElementById("fnext"); if (nx && next) nx.onclick = () => openOne(next);
     document.getElementById("fall").onclick = async () => {
@@ -1416,12 +1429,12 @@ function famZipHelp(n) {
     <p class="mutedtxt" style="margin:0">Nothing is sent until you click Send on each one.</p></div>`;
   ov.querySelector("#cl").onclick = () => ov.remove(); ov.onclick = e => { if (e.target === ov) ov.remove(); };
 }
-function famPreview(L, id, openOne) {
+function famPreview(L, id, openOne, emailsOf) {
   const r = L.find(z => z.x.id === id); if (!r) return;
-  const m = famEmail(r.x, r.fi, famTpl()), to = ((S.famRows || []).find(z => z.id === id) || {}).emails || [];
+  const m = famEmail(r.x, r.fi, famTpl()), to = emailsOf(r);
   const ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
   ov.innerHTML = `<div class="modal" style="max-width:720px"><h2><span>👁 ${esc(r.x.first + " " + r.x.last)} · ${m.kind === "behind" ? "behind" : "on track"}</span><button class="x" id="cl">×</button></h2>
-    <p class="mutedtxt" style="margin:-4px 0 8px">To: ${to.length ? esc(to.join("; ")) : "<b>no parent email yet</b>"}</p>
+    <p class="mutedtxt" style="margin:-4px 0 8px">To: ${to.length ? esc(to.join("; ")) : "<b>no email yet</b>"}</p>
     <pre style="white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.92rem;margin:0"><b>${esc(m.subject)}</b>\n\n${esc(m.body)}</pre>
     <div class="row" style="margin-top:12px"><button class="btn" id="po" ${to.length ? "" : "disabled"}>Open in Outlook</button><button class="btn alt" id="pt">Send a test to myself</button></div></div>`;
   ov.querySelector("#cl").onclick = () => ov.remove(); ov.onclick = e => { if (e.target === ov) ov.remove(); };
@@ -1466,28 +1479,32 @@ function famPaste(all, by, redraw) {
   const parse = text => {
     const out = [];
     for (const line of String(text).split(/\r?\n/)) {
-      const ems = [...new Set((line.match(/[^\s@,;<>"'()]+@[^\s@,;<>"'()]+\.[a-z]{2,}/gi) || []).map(e => e.toLowerCase()))]; if (!ems.length) continue;
-      const rest = line.replace(/[^\s@,;<>"'()]+@[^\s@,;<>"'()]+\.[a-z]{2,}/gi, " ");
+      const ems = [...new Set((line.match(/[^\s@,;<>"'()]+@[^\s@,;<>"'()]+\.[a-z]{2,}/gi) || []).map(e => e.toLowerCase()))];
+      // pronouns: "she/her", "he/him", "they/them" anywhere, or a cell that is just He / She / They
+      const pm = line.match(/\b(he|she|they)\s*\/\s*(him|his|her|hers|them|their)\b/i) || line.split(/[,\t;]/).map(c => c.trim()).find(c => /^(he|she|they)$/i.test(c));
+      const pron = pm ? (Array.isArray(pm) ? pm[1] : pm).toLowerCase() : null;
+      if (!ems.length && !pron) continue;
+      const rest = line.replace(/[^\s@,;<>"'()]+@[^\s@,;<>"'()]+\.[a-z]{2,}/gi, " ").replace(/\b(he|she|they)\s*\/\s*(him|his|her|hers|them|their)\b/gi, " ").replace(/(^|[,\t;])\s*(he|she|they)\s*(?=[,\t;]|$)/gi, "$1");
       const words = nz(rest).split(" ").filter(Boolean);
       const hits = all.filter(x => { const f = nz(x.first).split(" "), l = nz(x.last).split(" "), c = nz(x.canvas_name || "").split(" ").filter(Boolean);
         return (f.every(w => words.includes(w)) && l.every(w => words.includes(w))) || (c.length > 1 && c.every(w => words.includes(w))); });
-      out.push({ raw: line.trim().slice(0, 120), ems, sid: hits.length === 1 ? hits[0].id : null, many: hits.length > 1 });
+      out.push({ raw: line.trim().slice(0, 120), ems, pron, sid: hits.length === 1 ? hits[0].id : null, many: hits.length > 1 });
     }
     return out;
   };
   const draw = () => {
     const ok = found.filter(f => f.sid), need = found.filter(f => !f.sid);
-    ov.innerHTML = `<div class="modal" style="max-width:860px"><h2><span>📋 Paste parent emails</span><button class="x" id="cl">×</button></h2>
-      <p class="mutedtxt" style="margin-top:-6px">Paste rows from anywhere (a spreadsheet, a PowerSchool or Canvas export, a list in an email), or upload a CSV. Each row needs the student's name and one or more email addresses. Names can be "Last, First" or "First Last".</p>
+    ov.innerHTML = `<div class="modal" style="max-width:860px"><h2><span>📋 Paste parent emails &amp; pronouns</span><button class="x" id="cl">×</button></h2>
+      <p class="mutedtxt" style="margin-top:-6px">Paste rows from anywhere (a spreadsheet, a PowerSchool or Canvas export, a list in an email), or upload a CSV. Each row needs the student's name, plus parent email address(es) and/or pronouns (he/him, she/her, they/them, or just He / She / They). Names can be "Last, First" or "First Last".</p>
       <textarea id="fptext" rows="7" style="width:100%;font:inherit;font-size:.9rem" placeholder="Anderson, Ava, parent1@example.com, parent2@example.com"></textarea>
       <div class="row" style="margin-top:8px;align-items:center"><input type="file" id="fpfile" accept=".csv,.txt"><button class="btn alt" id="fpgo">Find emails</button>
         <label class="row" style="gap:6px;margin-left:auto"><input type="checkbox" id="fprep" ${S.famReplace ? "checked" : ""}> Replace saved emails (unchecked: add to them)</label></div>
       ${found.length ? `<p style="margin:12px 0 6px"><b>${ok.length} row${ok.length === 1 ? "" : "s"} matched</b>${need.length ? ` · <span class="bad">${need.length} need a student picked</span>` : ""}</p>
-      <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="t"><thead><tr><th>Row</th><th>Emails</th><th>Student</th></tr></thead><tbody>
-        ${found.map((f, i) => `<tr><td class="mutedtxt" style="font-size:.82rem">${esc(f.raw)}</td><td>${f.ems.map(esc).join("<br>")}</td>
+      <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="t"><thead><tr><th>Row</th><th>Emails</th><th>Pronouns</th><th>Student</th></tr></thead><tbody>
+        ${found.map((f, i) => `<tr><td class="mutedtxt" style="font-size:.82rem">${esc(f.raw)}</td><td>${f.ems.map(esc).join("<br>") || "—"}</td><td>${f.pron ? esc({ they: "they/them", she: "she/her", he: "he/him" }[f.pron]) : "—"}</td>
           <td><select data-fpi="${i}"><option value="">${f.many ? "Several match, pick one…" : "Pick a student…"}</option>${all.slice().sort((p, q) => p.last.localeCompare(q.last)).map(x => `<option value="${x.id}" ${f.sid === x.id ? "selected" : ""}>${esc(x.last + ", " + x.first)} (${esc(SL(x.section))})</option>`).join("")}</select></td></tr>`).join("")}
       </tbody></table></div>
-      <div class="row" style="margin-top:12px;align-items:center"><button class="btn" id="fpsave" ${ok.length ? "" : "disabled"}>Save emails for ${ok.length} student${ok.length === 1 ? "" : "s"}</button><span class="mutedtxt" id="fpmsg"></span></div>` : ""}</div>`;
+      <div class="row" style="margin-top:12px;align-items:center"><button class="btn" id="fpsave" ${ok.length ? "" : "disabled"}>Save for ${ok.length} student${ok.length === 1 ? "" : "s"}</button><span class="mutedtxt" id="fpmsg"></span></div>` : ""}</div>`;
     ov.querySelector("#cl").onclick = () => ov.remove();
     ov.querySelector("#fprep").onchange = e => { S.famReplace = e.target.checked; };
     ov.querySelector("#fpgo").onclick = () => { found = parse(ov.querySelector("#fptext").value); draw(); };
@@ -1495,11 +1512,13 @@ function famPaste(all, by, redraw) {
     ov.querySelectorAll("[data-fpi]").forEach(s => s.onchange = () => { found[+s.dataset.fpi].sid = s.value ? +s.value : null; draw(); });
     const sv = ov.querySelector("#fpsave"); if (sv) sv.onclick = async () => {
       const m = new Map();
-      for (const f of found.filter(f => f.sid)) m.set(f.sid, [...(m.get(f.sid) || (S.famReplace ? [] : ((by.get(f.sid) || {}).emails || []))), ...f.ems]);
-      const rowsOut = [...m.entries()].map(([id, ems]) => ({ id, emails: [...new Set(ems)] }));
+      for (const f of found.filter(f => f.sid)) { const o = m.get(f.sid) || { id: f.sid };
+        if (f.ems.length) o.emails = [...new Set([...(o.emails || (S.famReplace ? [] : ((by.get(f.sid) || {}).emails || []))), ...f.ems])];
+        if (f.pron) o.pronouns = f.pron; m.set(f.sid, o); }
+      const rowsOut = [...m.values()];
       try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify(rowsOut) });
-        rowsOut.forEach(r => { const e = by.get(r.id); if (e) e.emails = r.emails; else by.set(r.id, { id: r.id, emails: r.emails }); });
-        ov.remove(); alertBox(`Saved parent emails for ${rowsOut.length} student${rowsOut.length === 1 ? "" : "s"}.`, true); redraw(); }
+        rowsOut.forEach(r => { const e = by.get(r.id) || { id: r.id, emails: [] }; if (r.emails) e.emails = r.emails; if (r.pronouns) e.pronouns = r.pronouns; by.set(r.id, e); });
+        ov.remove(); alertBox(`Saved for ${rowsOut.length} student${rowsOut.length === 1 ? "" : "s"}.`, true); redraw(); }
       catch (e) { ov.querySelector("#fpmsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
     };
   };

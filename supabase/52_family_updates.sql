@@ -11,6 +11,7 @@ create table if not exists aps_family_contacts (
   emails      text[] not null default '{}',
   updated_at  timestamptz not null default now()
 );
+alter table aps_family_contacts add column if not exists pronouns text check (pronouns in ('he', 'she', 'they'));   -- for {they}/{their} in the email
 create table if not exists aps_family_updates (
   id          bigserial primary key,
   student_id  int not null references aps_students(id) on delete cascade,
@@ -86,7 +87,7 @@ declare t int;
 begin
   t := aps_teacher_check(p_password);
   return coalesce((select jsonb_agg(jsonb_build_object('id', st.id,
-      'emails', coalesce(to_jsonb(c.emails), '[]'),
+      'emails', coalesce(to_jsonb(c.emails), '[]'), 'pronouns', c.pronouns,
       'last_at', (select max(u.sent_at) from aps_family_updates u where u.student_id = st.id),
       'last_kind', (select u.kind from aps_family_updates u where u.student_id = st.id order by u.sent_at desc limit 1)) || aps__family_extra(st.id, st.section))
     from aps_students st join aps_sections se on se.id = st.section and se.teacher_id = t
@@ -94,7 +95,8 @@ begin
     where st.active and not st.is_test), '[]');
 end $$;
 
--- Save parent emails for several students at once: [{"id": 12, "emails": ["a@x.org", "b@y.org"]}, ...]. An empty list removes them.
+-- Save parent emails and/or pronouns for several students at once: [{"id": 12, "emails": ["a@x.org"], "pronouns": "she"}, ...].
+-- A key that's left out is left as it was; an empty email list removes the emails.
 create or replace function aps_t_family_save(p_password text, p_rows jsonb) returns int
 language plpgsql security definer set search_path = public as $$
 declare t int; r jsonb; sid int; ems text[]; n int := 0;
@@ -104,11 +106,16 @@ begin
     sid := (r->>'id')::int;
     if not exists (select 1 from aps_students st join aps_sections se on se.id = st.section where st.id = sid and se.teacher_id = t) then
       raise exception 'That student is not in one of your classes.'; end if;
-    select coalesce(array_agg(distinct lower(trim(e))), '{}') into ems
-      from jsonb_array_elements_text(coalesce(r->'emails', '[]')) e where trim(e) ~* '^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]+$';
-    if cardinality(ems) = 0 then delete from aps_family_contacts where student_id = sid;
-    else insert into aps_family_contacts(student_id, emails, updated_at) values (sid, ems, now())
-           on conflict (student_id) do update set emails = excluded.emails, updated_at = now(); end if;
+    insert into aps_family_contacts(student_id) values (sid) on conflict do nothing;
+    if r ? 'emails' then
+      select coalesce(array_agg(distinct lower(trim(e))), '{}') into ems
+        from jsonb_array_elements_text(coalesce(r->'emails', '[]')) e where trim(e) ~* '^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]+$';
+      update aps_family_contacts set emails = ems, updated_at = now() where student_id = sid;
+    end if;
+    if r ? 'pronouns' then
+      update aps_family_contacts set pronouns = case when lower(r->>'pronouns') in ('he', 'she', 'they') then lower(r->>'pronouns') end, updated_at = now() where student_id = sid;
+    end if;
+    delete from aps_family_contacts where student_id = sid and cardinality(emails) = 0 and pronouns is null;
     n := n + 1;
   end loop;
   return n;
