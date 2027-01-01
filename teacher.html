@@ -855,6 +855,7 @@ function renderToday() {
       </div>
 
       <div class="ttcol ttside">
+        <div id="ttpin"></div>
         <div class="card"><h2 style="margin:0">Students who need you</h2>
           <p class="mutedtxt" style="margin:4px 0 8px;font-size:.88rem">2+ assignments past due and unfinished, no homework activity in 5+ school days, or first-try accuracy down 30+ points.</p>
           ${need.length ? needShown.map(x => { const aid = (x.i.missing[0] || x.i.due[x.i.due.length - 1] || openedFor(x.s.section)[0] || {}).id || "";
@@ -894,11 +895,31 @@ function renderToday() {
     emailStudents([s], sm, about, null, `From Today: ${s.first} ${s.last} (${SL(s.section)}), about ${about.map(asgName).join(", ") || "their homework"}`); });
   const all = document.getElementById("ttall"); if (all) all.onclick = e => { e.preventDefault(); S.ttAll = !S.ttAll; renderToday(); };
   cdDraw(); cdLoad().then(() => { if (S.tab === "today") cdDraw(); });
+  pinLoad();
 }
 
 // ---------------- TODAY: CORRECTIONS FINISHED ----------------
 // Students who finished test corrections (15 points back). Check each off once it's in the gradebook.
 // Needs 44_corrections_done.sql; until it's run, the card and the badge stay hidden.
+// ---- "Forgot your PIN?" requests from the student login screen (update 53). Hidden until there's a request in the last 14 days.
+async function pinLoad() {
+  let r = null; try { r = await rpc("aps_t_pin_requests", { p_password: S.pw }); } catch (e) { return; }
+  S.pinReq = r; if (S.tab === "today") pinDraw();
+}
+function pinDraw() {
+  const el = document.getElementById("ttpin"); if (!el || !S.pinReq) return;
+  const rq = (S.pinReq.requests || []).filter(x => S.sec === "all" || x.section === S.sec);
+  if (!rq.length) { el.innerHTML = ""; return; }
+  const many = S.data.sections.length > 1, pinOf = id => (S.data.students.find(x => x.id === id) || {}).pin;
+  const what = x => x.outcome === "sent" ? (x.http == null ? `<span class="good">✓ sent to their school email</span>` : +x.http < 300 ? `<span class="good">✓ sent to their school email</span>` : `<span class="bad">⚠ the email service refused it (${esc(x.http)}). Their PIN is ${esc(pinOf(x.student) || "on Roster & PINs")}.</span>`)
+    : x.outcome === "repeat" ? `<span class="mutedtxt">asked again (already sent in the last 15 min)</span>`
+    : x.outcome === "no_email" ? `<span class="bad">no school email on file: add it on Roster & PINs, or give them their PIN (${esc(pinOf(x.student) || "?")})</span>`
+    : x.outcome === "not_set_up" ? `<span class="bad">not sent: automatic PIN emails aren't set up. Their PIN is ${esc(pinOf(x.student) || "on Roster & PINs")}.</span>`
+    : `<span class="bad">not sent: too many requests this hour. Their PIN is ${esc(pinOf(x.student) || "on Roster & PINs")}.</span>`;
+  el.innerHTML = `<div class="card"><h2 style="margin:0">🔑 PIN requests</h2>
+    <p class="mutedtxt" style="margin:4px 0 8px;font-size:.88rem">Students who tapped "Forgot your PIN?" in the last 14 days.${S.pinReq.set_up ? " PINs go to their school email automatically." : ""}</p>
+    ${rq.slice(0, 12).map(x => `<div class="ttstu"><div class="row" style="justify-content:space-between;gap:6px;flex-wrap:nowrap"><b>${esc(x.first)} ${esc(x.last)}</b><span class="mutedtxt" style="font-size:.8rem">${many ? esc(SL(x.section)) + " · " : ""}${esc(fmtDT(x.at))}</span></div><div class="ttwhy">${what(x)}</div></div>`).join("")}</div>`;
+}
 async function cdLoad(force) {
   if (S.cdOff) return;
   if (!force && S.cd && Date.now() - S.cdAt < 60000) return;

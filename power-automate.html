@@ -174,6 +174,51 @@
   <div class="tip">Each download is a new file, so each one sends exactly once. Dropping in the same file again (same name) won't resend it. Old files can be deleted from the folder any time.</div>
 </div>
 
+<div class="card" id="pins">
+  <h2>🔑 Second flow: "Forgot your PIN?" emails</h2>
+  <p>When a student taps <b>Forgot your PIN?</b> on the login screen, Supabase emails <b>you</b> a short message whose subject looks like
+    <code>APS-PIN|yourcode|student@student.cms.k12.nc.us|1234|Ava</code>. This flow spots that message, sends the student their PIN from your school account, and files the message away. About 10 minutes to set up.</p>
+  <div class="flow">
+    <div class="box t"><b>When a new email arrives (V3)</b><span>Office 365 Outlook · Inbox · From onboarding@resend.dev · Subject has APS-PIN</span></div><div class="arrow">↓</div>
+    <div class="box"><b>Condition</b><span>the secret code matches, and the address is a school email</span></div><div class="arrow">↓ True</div>
+    <div class="box"><b>Send an email (V2)</b><span>the PIN, to the student</span></div><div class="arrow">↓</div>
+    <div class="box"><b>Move email (V2)</b><span>the request into a folder named PIN requests</span></div>
+  </div>
+  <h3>Before you start</h3>
+  <ol>
+    <li>Run <b>53_pin_requests.sql</b> in Supabase with your teacher password, Resend API key and Resend sign-up email filled in. The last line shows your <b>secret code</b>: keep it handy.</li>
+    <li>In Outlook, make a folder named <code>PIN requests</code> (right-click <b>Inbox</b> → <b>Create new subfolder</b>).</li>
+    <li>Make sure Resend's emails land in your Inbox, not Junk: Outlook → <b>Settings → Mail → Junk email → Safe senders</b> → add <code>onboarding@resend.dev</code>.</li>
+  </ol>
+  <h3>Build it</h3>
+  <ol>
+    <li>make.powerautomate.com → <b class="ui">+ Create</b> → <b class="ui">Automated cloud flow</b>. Name: <code>AP Stats PIN requests</code>. Trigger: search <code>new email arrives</code> and pick <b class="ui">When a new email arrives (V3)</b> (Office 365 Outlook). <b class="ui">Create</b>.</li>
+    <li>In the trigger: <b>Folder</b> <code>Inbox</code>. Open <b>Advanced parameters</b> and set <b>From</b> <code>onboarding@resend.dev</code> and <b>Subject Filter</b> <code>APS-PIN</code>.</li>
+    <li><b class="ui">+</b> → <b class="ui">Add an action</b> → search <code>condition</code> → <b class="ui">Condition</b> (Control). Fill in two rows (keep <b>AND</b>):
+      <table>
+        <tr><th>Left box (click it, then fx, paste)</th><th>Middle</th><th>Right box (type)</th></tr>
+        <tr><td><code id="p1">split(triggerOutputs()?['body/subject'], '|')[1]</code> <button class="copy" style="float:none" onclick="cp('p1',this)">Copy</button></td><td>is equal to</td><td>your secret code</td></tr>
+        <tr><td><code id="p2">toLower(split(triggerOutputs()?['body/subject'], '|')[2])</code> <button class="copy" style="float:none" onclick="cp('p2',this)">Copy</button></td><td>ends with</td><td><code>@student.cms.k12.nc.us</code></td></tr>
+      </table></li>
+    <li>In the <b>True</b> box: <b class="ui">+</b> → <b class="ui">Send an email (V2)</b>. Fill each box with fx and paste:
+      <table>
+        <tr><th style="width:18%">Box</th><th>Paste this expression</th></tr>
+        <tr><td><b>To</b></td><td><code id="p3">split(triggerOutputs()?['body/subject'], '|')[2]</code> <button class="copy" style="float:none" onclick="cp('p3',this)">Copy</button></td></tr>
+        <tr><td><b>Subject</b></td><td>type <code>Your AP Stats PIN</code> (no fx needed)</td></tr>
+        <tr><td><b>Body</b></td><td><code id="p4">concat('Hi ', split(triggerOutputs()?['body/subject'], '|')[4], ',&lt;br&gt;&lt;br&gt;Your PIN for the AP Stats website is &lt;b&gt;', split(triggerOutputs()?['body/subject'], '|')[3], '&lt;/b&gt;.&lt;br&gt;&lt;br&gt;If you did not ask for your PIN, tell me in class.&lt;br&gt;&lt;br&gt;Mr. Crouch')</code> <button class="copy" style="float:none" onclick="cp('p4',this)">Copy</button></td></tr>
+      </table></li>
+    <li>Still in <b>True</b>, under the email: <b class="ui">+</b> → <b class="ui">Move email (V2)</b> (Office 365 Outlook). <b>Message Id</b>: ⚡ → under the trigger pick <b class="ui">Message Id</b>. <b>Folder</b>: <code>PIN requests</code>.</li>
+    <li>Leave <b>False</b> empty. <b class="ui">Save</b>.</li>
+  </ol>
+  <h3>Test it</h3>
+  <ol>
+    <li>Ask a student in class to log in on their own device, pick their name, and tap <b>Forgot your PIN?</b> (the PIN only ever goes to that student's own school email, so this is safe).</li>
+    <li>Within a couple of minutes: the request shows on your <b>Today</b> page, the PIN email arrives, and the request message is in <b>PIN requests</b>.</li>
+    <li>Nothing? In Power Automate → <b>My flows → AP Stats PIN requests → 28-day run history</b>. No run at all usually means the Resend message went to Junk (see "Before you start" step 3).</li>
+  </ol>
+  <div class="tip">A new run of 53_pin_requests.sql makes a <b>new</b> secret code. If you ever re-run it, paste the new code into the Condition.</div>
+</div>
+
 <div class="card">
   <h2>Shortcut: let Copilot build it</h2>
   <p style="margin-top:0">If your Power Automate home page has a box that says <b>"Describe it to design it"</b> (Copilot), you can paste this in. Then check each step against section 2 above, especially the File (⚡ ID) and Table (<code>Emails</code>) boxes, before you save.</p>

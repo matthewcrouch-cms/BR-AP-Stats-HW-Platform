@@ -447,7 +447,14 @@ function showPin(id, name, section) {
         ${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}
         <button data-k="back" class="muted">⌫</button><button data-k="0">0</button><button data-k="cancel" class="muted">Not me</button>
       </div>
+      <p style="margin:14px 0 0"><a href="#" id="forgot" style="font-weight:600">Forgot your PIN?</a></p><div id="fmsg"></div>
     </div>`;
+  document.getElementById("forgot").onclick = async e => {       // update 53: emails the PIN to the student's school email
+    e.preventDefault(); const m = document.getElementById("fmsg"); m.innerHTML = `<p class="sub">Sending…</p>`;
+    let r = null; try { r = await rpc("aps_pin_request", { p_student: id }); } catch (x) { r = null; }
+    m.innerHTML = r && r.sent ? `<div style="text-align:left;background:var(--good-lt,#E7F5EB);color:var(--good,#1E8E3E);border-radius:10px;padding:10px 12px;font-weight:600">Check your <b>school email</b> in a few minutes. Your PIN is on its way.</div>`
+      : `<div class="err" style="text-align:left">Ask your teacher for your PIN.</div>`;
+  };
   const dots = () => document.querySelectorAll("#dots span").forEach((d, i) => d.classList.toggle("on", i < pin.length));
   async function press(k) {
     if (busy) return;
