@@ -4,7 +4,6 @@
 
 const SUPABASE_URL = "https://hfanndrvacddqvrvgmqe.supabase.co";
 const SUPABASE_KEY = "sb_publishable_VElC8kqy_TL2yWPz7O33iQ_vQQaifXQ";   // the same public key the website uses
-const SEND_HOUR = 16;                                                     // 4 PM in New York
 
 const { CORRECTIONS_EMAIL_KEY, RESEND_API_KEY, TEACHER_EMAIL, DASHBOARD_URL } = process.env;
 const manual = process.env.MANUAL_RUN === "true";
@@ -12,8 +11,8 @@ const manual = process.env.MANUAL_RUN === "true";
 function fail(msg) { console.error(msg); process.exit(1); }
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const nyHour = +new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/New_York" }).format(new Date());
-if (!manual && nyHour !== SEND_HOUR) { console.log(`It's ${nyHour}:00 in New York, not ${SEND_HOUR}:00. Nothing to do.`); process.exit(0); }
+// GitHub starts scheduled runs late, often by several hours, so there's no hour check here: whichever run comes first
+// each day sends the email, and Supabase only hands back students who haven't been emailed yet, so a later run sends nothing.
 
 const missing = ["CORRECTIONS_EMAIL_KEY", "RESEND_API_KEY", "TEACHER_EMAIL"].filter(k => !process.env[k]);
 if (missing.length) fail(`Missing GitHub secret(s): ${missing.join(", ")}. Add them under Settings → Secrets and variables → Actions.`);
