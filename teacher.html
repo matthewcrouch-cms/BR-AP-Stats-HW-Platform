@@ -412,14 +412,14 @@ function render() {
   document.getElementById("acct").onclick = account;
   document.getElementById("tlogout").onclick = () => { ss.del("aps_tpw"); S.pw = null; S.data = null; S.corr = null; S.corrTest = null; S.gdraft = null; S.tm = null; S.tmT = null; S.tmMe = null; clearInterval(S.tmTimer); tmAlertsStop(); S.sec = "all"; ss.del("aps_tsec"); showLogin(); };
   clearInterval(S.tmTimer);
-  ({ today: renderToday, grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, tests: renderTests, backup: renderBackup, tmadmin: renderTmAdmin })[S.tab]();
+  ({ today: renderToday, grades: renderGrades, insights: renderInsights, schedule: renderSchedule, roster: renderRoster, export: renderExport, corr: renderCorr, family: renderFamily, tests: renderTests, backup: renderBackup, tmadmin: renderTmAdmin })[S.tab]();
   backupNudge();
 }
 
 // ---- Navigation: three sections, each with its own pages
 const NAV = [
   { k: "today", l: "🏠 Today", tabs: [["today", "Today"]] },
-  { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["schedule", "Homework schedule"], ["export", "Export to Canvas"]] },
+  { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["schedule", "Homework schedule"], ["export", "Export to Canvas"], ["family", "👪 Family updates"]] },
   { k: "tests", l: "📝 Tests", tabs: [["tests:home", "🗂 All tests"], ["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
   { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["backup", "💾 Backup"]] },
 ];
@@ -1176,6 +1176,335 @@ function detail(sid, aid) {
             close(); await refresh(); alertBox("Work reset.", true); } catch (e) { err(e.message); }
     };
   };
+}
+
+// ---------------- FAMILY UPDATES ----------------
+// A personal progress email to each student's family, built only from the numbers on this dashboard (no AI writes anything).
+// Nothing is sent from this page: each email opens as a draft in your Outlook, or goes in a send file for your Power Automate flow.
+// Parent emails and the log live in Supabase (update 52); the wording is kept in this browser only.
+const FAM_EXAM = new Date("2027-05-11T12:00:00-04:00");      // AP Statistics exam: Tue May 11, 2027 (College Board 2027 schedule)
+const FAM_DEFAULTS = {
+  subject: "AP Statistics: {first}'s progress update",
+  body: "Hello,\n\nI'm writing with a quick update on {first}'s progress in AP Statistics. Homework is done on our class website, a few questions each night, and each part of a unit has its own due date.\n\n{status}\n\n{tests}\n\n{corrections}\n\n{topics}\n\nThe AP Statistics exam is {AP days} days away (Tuesday, May 11). {link}\n\nThank you for your support!\n\n{teacher}",
+  on_track: "Good news: {first} is on track, with all {due} homework assignments due so far completed (homework average: {average}).",
+  behind: "So far, {first} has completed {done} of the {due} homework assignments that are due (homework average: {average}). Still to finish:\n{missing}\n{make-up}",
+  makeup: "Late work can still be finished for credit until {make-up date}, with a small deduction (2% per school day).",
+  tests: "Test scores so far:\n{test scores}",
+  corrections: "Test corrections for the {corrections test}: {corrections status}",
+  topics: "Skills worth reviewing: {weak topics}.",
+  link_yes: "You can see {first}'s homework scores and due dates anytime on this private, view-only page: {parent link}",
+  link_no: "You can also follow {first}'s homework progress anytime. Ask {first} to log in to our class website, tap \"Get parent link\" on their Home page, and send you the private, view-only link it makes."
+};
+const FAM_PARTS = [["subject", "Subject", 1], ["body", "Email", 12], ["on_track", "{status} when on track", 3], ["behind", "{status} when behind", 4], ["makeup", "{make-up} (late work can still be made up)", 2],
+  ["tests", "{tests} (released Test mode scores)", 2], ["corrections", "{corrections} (only when the test score was under 80%)", 3], ["topics", "{topics} (skills to review)", 2],
+  ["link_yes", "{link} when the student has a parent link", 2], ["link_no", "{link} when they don't have one yet", 3]];
+const FAM_BLANKS = ["first", "last", "done", "due", "average", "missing", "make-up date", "test scores", "corrections test", "corrections status", "weak topics", "AP days", "parent link", "teacher", "status", "make-up", "tests", "corrections", "topics", "link"];
+const famKey = () => "aps_family_tpl_" + (S.data.me ? S.data.me.id : 0);
+function famTpl() { let t = null; try { t = JSON.parse(localStorage.getItem(famKey()) || "null"); } catch (e) {} return Object.assign({}, FAM_DEFAULTS, t || {}); }
+function famCfg() { if (!S.famCfg) { let c = null; try { c = JSON.parse(localStorage.getItem("aps_family_cfg") || "null"); } catch (e) {} S.famCfg = Object.assign({ app: "app", who: "all", me: "", test: true }, c || {}); } return S.famCfg; }
+const famSaveCfg = () => { try { localStorage.setItem("aps_family_cfg", JSON.stringify(S.famCfg)); } catch (e) {} };
+const famSiteBase = () => location.href.replace(/[?#].*$/, "").replace(/teacher\.html$/, "");
+
+// Where one student stands, from the same numbers as the Gradebook: homework due so far, missing work, pace, plus the extras from update 52
+function famInfo(x, sm, extra) {
+  const now = Date.now(), due = [], missing = [], behindNow = [];
+  let tot = 0;
+  for (const a of S.data.assignments) {
+    const d = a.dates[x.section]; if (!d) continue;
+    const pc = paceOf(x, a, sm); if (!pc) continue;
+    const e = extFor(x.id, a.id), closes = e && e.closes ? e.closes : d.closes;
+    if (pc.past) { due.push(a); tot += Number(pc.score) || 0;
+      if (!pc.finished) { const closed = closes && new Date(closes).getTime() < now;
+        missing.push({ a, pc, closes, closed, line: `${asgName(a)} (due ${fmtD(pc.due)}): ` + (closed ? "closed, can no longer be made up" : pc.done ? `${pc.done} of ${pc.total} questions done so far` : "not started") }); } }
+    else if (pc.behind) behindNow.push({ a, pc, line: `${asgName(a)} (due ${fmtD(pc.due)}): ${pc.done} of ${pc.total} questions done, behind where it should be by now` });
+  }
+  const done = due.length - missing.length, open = missing.filter(m => !m.closed && m.closes).map(m => m.closes).sort();
+  const ex = extra || {};
+  // weak topics: the "practice this" skills from tests (update 42); if there are none yet, homework CED topics under 80% right on the first try (3+ tried)
+  let weak = (ex.skills || []).filter(k => !k.status || k.status === "practice").sort((p, q) => (+p.pct) - (+q.pct)).slice(0, 2).map(k => k.label);
+  if (!weak.length && !(ex.skills || []).length) {
+    const by = new Map();
+    for (const a of due) for (const p of a.parts) { const st = sm[x.id + "|" + p.id]; if (!st || !st.done || !p.ced) continue;
+      const k = p.ced, v = by.get(k) || { n: 0, ok: 0 }; v.n++; if (st.correct && !st.wrong && !st.hint) v.ok++; by.set(k, v); }
+    weak = [...by.entries()].filter(([, v]) => v.n >= 3 && v.ok / v.n < 0.8).sort((p, q) => p[1].ok / p[1].n - q[1].ok / q[1].n).slice(0, 2).map(([k]) => k);
+  }
+  const corr = ex.corr && ex.corr.pct != null && +ex.corr.pct < 80 ? ex.corr : null;
+  return { due: due.length, done, avg: due.length ? r1(tot / due.length) : null, missing, behindNow, behind: missing.length > 0 || behindNow.length > 0,
+           makeup: open[0] || null, weak, tests: ex.tests || [], corr, key: ex.parent_key || null, emails: ex.emails || [], last_at: ex.last_at, last_kind: ex.last_kind };
+}
+function famEmail(x, fi, tpl) {
+  const teacher = S.data.me ? S.data.me.name : "";
+  const days = Math.max(0, Math.ceil((FAM_EXAM - Date.now()) / 864e5));
+  const v = { first: x.first, last: x.last, done: fi.done, due: fi.due, average: fi.avg == null ? "—" : fi.avg, teacher, "AP days": days,
+    missing: [...fi.missing, ...fi.behindNow].map(m => "• " + m.line).join("\n"), "make-up date": fi.makeup ? fmtD(fi.makeup) : "",
+    "test scores": fi.tests.map(t => `• ${t.title}: ${r1(100 * t.score / t.possible)}%`).join("\n"),
+    "corrections test": fi.corr ? fi.corr.title : "",
+    "corrections status": !fi.corr ? "" : fi.corr.status === "finished" ? `${x.first} finished them and earned the 15 points back. ✓` : (fi.corr.status === "started" ? `${x.first} has started but hasn't finished them yet.` : `${x.first} hasn't started them yet.`) + " Finishing them earns 15 points back on that test.",
+    "weak topics": fi.weak.join("; "), "parent link": fi.key ? famSiteBase() + "?parent=" + encodeURIComponent(fi.key) : "" };
+  const fill = t => String(t || "").replace(/\{([\w -]+)\}/g, (m, k) => v[k] != null ? v[k] : m);
+  v["make-up"] = fi.missing.length && fi.makeup ? fill(tpl.makeup) : "";
+  v.status = fill(fi.behind ? tpl.behind : tpl.on_track);
+  v.tests = fi.tests.length ? fill(tpl.tests) : "";
+  v.corrections = fi.corr && fi.corr.open !== false ? fill(tpl.corrections) : "";
+  v.topics = fi.weak.length ? fill(tpl.topics) : "";
+  v.link = fill(fi.key ? tpl.link_yes : tpl.link_no);
+  const body = fill(tpl.body).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { subject: fill(tpl.subject).trim(), body, kind: fi.behind ? "behind" : "on_track" };
+}
+// HTML for Power Automate ("Send an email (V2)" treats the body as HTML): bullets become a list, links become links
+function famHTML(body) {
+  const link = t => esc(t).replace(/\bhttps?:\/\/[^\s<]+/g, m => `<a href="${m}">${m}</a>`);
+  const out = []; let ul = false;
+  for (const line of body.split("\n")) {
+    if (/^•\s/.test(line)) { if (!ul) { if (out.length) out[out.length - 1] = out[out.length - 1].replace(/<br>$/, ""); out.push("<ul>"); ul = true; } out.push(`<li>${link(line.replace(/^•\s*/, ""))}</li>`); continue; }
+    if (ul) { out.push("</ul>"); ul = false; }
+    out.push(line ? link(line) + "<br>" : "<br>");
+  }
+  if (ul) out.push("</ul>");
+  return out.join("");
+}
+function famUnknown(t) { return [...String(t).matchAll(/\{([^}]*)\}/g)].map(m => m[1]).filter(k => !FAM_BLANKS.includes(k)); }
+// ---- a .zip of Outlook drafts (.eml with X-Unsent: 1), built right here in the browser (stored, no compression)
+const famCRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return b => { let c = 0xFFFFFFFF; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();
+function famZip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.text), crc = famCRC(data);
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+    parts.push(new Uint8Array(head), name, data);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length),
+      ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += head.length + name.length + data.length;
+  }
+  const csize = central.reduce((p, b) => p + b.length, 0);
+  return new Blob([...parts, ...central, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(off), ...u16(0)])], { type: "application/zip" });
+}
+const famB64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+function famEml(to, subject, body) {
+  const b64 = famB64(body.replace(/\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
+  return `X-Unsent: 1\r\nTo: ${to.join("; ")}\r\nSubject: =?UTF-8?B?${famB64(subject)}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n`;
+}
+function famDownload(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+async function renderFamily() {
+  const cfg = famCfg();
+  app.innerHTML = `<h1>Family updates</h1><div class="card mutedtxt">Loading…</div>`;
+  let rows = null, err = "";
+  try { rows = await rpc("aps_t_family", { p_password: S.pw }); } catch (e) { err = e.message; }
+  if (S.tab !== "family") return;
+  S.famRows = rows;
+  const by = new Map((rows || []).map(r => [r.id, r]));
+  const sm = stateMap(), tpl = famTpl();
+  const all = S.data.students.filter(x => x.active && !x.is_test);
+  const list = () => all.filter(inSec).map(x => { const ex = by.get(x.id) || {}; const fi = famInfo(x, sm, ex); return { x, fi, ex }; })
+    .filter(r => cfg.who === "all" || r.fi.behind)
+    .sort((p, q) => (q.fi.behind - p.fi.behind) || (q.fi.missing.length - p.fi.missing.length) || p.x.last.localeCompare(q.x.last) || p.x.first.localeCompare(q.x.first));
+  const opened = S.famOpened || (S.famOpened = new Set());
+  const emailsOf = r => (by.get(r.x.id) || {}).emails || [];
+  const url = (to, m, app) => {
+    if (app === "web") return "https://outlook.office.com/mail/deeplink/compose?" + [["to", to.join(";")], ["subject", m.subject], ["body", m.body]].filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+    return "mailto:" + to.map(encodeURIComponent).join(";") + "?" + [["subject", m.subject], ["body", m.body]].map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+  };
+  const log = async (items, how) => { if (!rows) return; try { await rpc("aps_t_family_sent", { p_password: S.pw, p_rows: JSON.stringify(items.map(r => ({ id: r.x.id, kind: r.m.kind, how }))) });
+    const at = new Date().toISOString(); items.forEach(r => { const e = by.get(r.x.id); if (e) { e.last_at = at; e.last_kind = r.m.kind; } }); } catch (e) { alertBox(e.message); } };
+  // open one draft in Outlook (the desktop app cuts off long links, so the body goes to the clipboard instead)
+  const openOne = async (r, toMe) => {
+    const m = famEmail(r.x, r.fi, famTpl()), to = toMe ? [cfg.me] : emailsOf(r);
+    if (!to.length || !to[0]) return alertBox(toMe ? "Type your school email first (box at the top)." : `No parent email for ${r.x.first} ${r.x.last} yet.`);
+    if (cfg.app === "web") window.open(url(to, m, "web"), "_blank");
+    else { let u = url(to, m, "app");
+      if (u.length > 1900) { u = url(to, { subject: m.subject, body: "" }, "app"); try { await navigator.clipboard.writeText(m.body); } catch (e) {}
+        alertBox(`This email is long, so the draft opens without its message. The message is copied: click in the draft and press Ctrl+V.`, true); }
+      window.location.href = u; }
+    if (!toMe) { opened.add(r.x.id); await log([{ x: r.x, m }], "outlook"); draw(); }
+  };
+  const draw = () => {
+    const L = list(), withE = L.filter(r => emailsOf(r).length), noE = L.filter(r => !emailsOf(r).length), next = withE.find(r => !opened.has(r.x.id));
+    const secCount = id => all.filter(x => id === "all" || x.section === id).length;
+    const chip = r => r.fi.behind ? `<span class="tag behind">${r.fi.missing.length + r.fi.behindNow.length} behind</span>` : `<span class="tag" style="background:var(--good-lt);color:var(--good)">on track</span>`;
+    app.innerHTML = `
+      <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Family updates</h1>
+        <p class="sub">A personal progress email for each family, built from the numbers on this dashboard. Nothing is sent from here: each one opens as a draft in your Outlook, or goes in a send file for your Power Automate flow.</p></div>
+        <div class="row"><button class="btn alt" id="fedit">✏️ Edit email</button><button class="btn alt" id="fpaste" ${rows ? "" : "disabled"}>📋 Paste parent emails</button></div></div>
+      ${err ? `<div class="err" style="font-weight:500">Parent emails aren't set up yet (${esc(err)}). Run <b>52_family_updates.sql</b> in Supabase → SQL Editor, then refresh. You can still preview the emails.</div>` : ""}
+      <div class="card rtools">
+        <div class="rrow" style="margin-top:0"><span class="rlab">Class</span><div class="chips">
+          <button class="chip ${S.sec === "all" ? "on" : ""}" data-fsec="all">All <span>${secCount("all")}</span></button>
+          ${S.data.sections.map(c => `<button class="chip ${S.sec === c.id ? "on" : ""}" data-fsec="${esc(c.id)}">${esc(c.label || c.id)} <span>${secCount(c.id)}</span></button>`).join("")}</div></div>
+        <div class="rrow"><span class="rlab">Send to</span><div class="seg"><button data-who="all" class="${cfg.who === "all" ? "on" : ""}">Every family</button><button data-who="behind" class="${cfg.who === "behind" ? "on" : ""}">Only students who are behind</button></div></div>
+        <div class="rrow"><span class="rlab">Outlook</span><div class="seg"><button data-fapp="app" class="${cfg.app === "app" ? "on" : ""}">Desktop app</button><button data-fapp="web" class="${cfg.app === "web" ? "on" : ""}">On the web</button></div>
+          <label class="mutedtxt" style="margin-left:14px">Tests go to <input id="fme" type="email" placeholder="your school email" value="${esc(cfg.me)}" style="width:240px"></label></div>
+      </div>
+      ${rows && noE.length ? `<div class="err" style="font-weight:500">No parent email yet for ${noE.length} student${noE.length === 1 ? "" : "s"} in this list: ${noE.slice(0, 8).map(r => esc(r.x.first + " " + r.x.last)).join(", ")}${noE.length > 8 ? "…" : ""}. Use 📋 Paste parent emails, or type them in the table.</div>` : ""}
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center"><b>${L.length} famil${L.length === 1 ? "y" : "ies"} · ${withE.length} with an email</b>
+          <div class="row"><button class="btn" id="fnext" ${next ? "" : "disabled"}>${next ? `✉️ Open next: ${esc(next.x.first + " " + next.x.last)}` : withE.length ? "All opened ✓" : "✉️ Open next"}</button>
+            <button class="btn alt" id="fall" ${withE.length ? "" : "disabled"}>📬 Open all ${withE.length}</button></div></div>
+        <div class="pa" style="margin-top:12px"><h2 style="margin:0 0 4px">⚡ Or send with Power Automate</h2>
+          <p class="mutedtxt" style="margin:0 0 8px">Download the send file and save it in your OneDrive folder <b>AP Stats Emails</b>. Your flow sends one email per family from your Outlook account. <a href="power-automate.html" target="_blank">Setup guide</a></p>
+          <label class="row" style="gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="ftest" ${cfg.test ? "checked" : ""}> Test run: send the first 3, all to the test address above</label>
+          <div class="row" style="margin-top:8px;align-items:center"><button class="btn" id="fdl" ${withE.length ? "" : "disabled"}>⬇ Download send file (${cfg.test ? "test: " + Math.min(3, withE.length) : withE.length} email${!cfg.test && withE.length === 1 ? "" : "s"})</button><span class="mutedtxt" id="fmsg"></span></div></div>
+      </div>
+      <div class="card" style="padding:0"><div class="scroll"><table class="t"><thead><tr><th>Student</th><th>Homework</th><th>Parent email(s)</th><th>Last update</th><th></th></tr></thead><tbody>
+        ${L.map(r => `<tr><td><b>${esc(r.x.last)}</b>, ${esc(r.x.first)} <span class="tag sec">${esc(SL(r.x.section))}</span></td>
+          <td>${chip(r)} <span class="mutedtxt">${r.fi.done}/${r.fi.due} done</span></td>
+          <td><input type="text" data-fem="${r.x.id}" value="${esc(emailsOf(r).join("; "))}" placeholder="${rows ? "parent@example.com; another@example.com" : "run update 52 first"}" ${rows ? "" : "disabled"} style="width:100%;min-width:230px"></td>
+          <td class="mutedtxt">${(by.get(r.x.id) || {}).last_at ? esc(fmtD(by.get(r.x.id).last_at)) + ((by.get(r.x.id) || {}).last_kind === "behind" ? " · behind" : " · on track") : "never"}${opened.has(r.x.id) ? " ✓" : ""}</td>
+          <td style="white-space:nowrap"><button class="btn alt sm" data-fpv="${r.x.id}">👁 Preview</button> <button class="btn sm" data-fopen="${r.x.id}" ${emailsOf(r).length ? "" : "disabled"}>Open in Outlook</button></td></tr>`).join("")}
+      </tbody></table></div></div>
+      <p class="mutedtxt">"Last update" is the last time you opened or exported that family's email (the site can't see whether you pressed Send). Emails use the same numbers as the Gradebook: homework that's past due, anything unfinished, the released Test mode scores, the latest test corrections (only when that test's score was under 80%), and skills to review.</p>`;
+    app.querySelectorAll("[data-fsec]").forEach(b => b.onclick = () => { S.sec = b.dataset.fsec; ss.set("aps_tsec", S.sec); draw(); });
+    app.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { cfg.who = b.dataset.who; famSaveCfg(); draw(); });
+    app.querySelectorAll("[data-fapp]").forEach(b => b.onclick = () => { cfg.app = b.dataset.fapp; famSaveCfg(); draw(); });
+    document.getElementById("fme").onchange = e => { cfg.me = e.target.value.trim(); famSaveCfg(); };
+    document.getElementById("ftest").onchange = e => { cfg.test = e.target.checked; famSaveCfg(); draw(); };
+    document.getElementById("fedit").onclick = () => famEditor(L, draw);
+    document.getElementById("fpaste").onclick = () => famPaste(all, by, draw);
+    app.querySelectorAll("[data-fem]").forEach(inp => inp.onchange = async () => {
+      const id = +inp.dataset.fem, ems = inp.value.split(/[;,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+      const bad = ems.filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)); if (bad.length) return alertBox(`"${bad[0]}" doesn't look like an email address.`);
+      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify([{ id, emails: ems }]) }); const e = by.get(id); if (e) e.emails = [...new Set(ems)]; else by.set(id, { id, emails: ems });
+        alertBox("Saved.", true); draw(); } catch (e) { alertBox(e.message); } });
+    app.querySelectorAll("[data-fpv]").forEach(b => b.onclick = () => famPreview(L, +b.dataset.fpv, openOne));
+    app.querySelectorAll("[data-fopen]").forEach(b => b.onclick = () => openOne(L.find(r => r.x.id === +b.dataset.fopen)));
+    const nx = document.getElementById("fnext"); if (nx && next) nx.onclick = () => openOne(next);
+    document.getElementById("fall").onclick = async () => {
+      const todo = withE.filter(r => !opened.has(r.x.id)), use = todo.length ? todo : withE, t = famTpl();
+      if (cfg.app === "app") {       // desktop: one .zip of ready-to-send drafts
+        const files = use.map(r => { const m = famEmail(r.x, r.fi, t); r.m = m; return { name: `${r.x.last} ${r.x.first} - AP Stats update.eml`.replace(/[\\/:*?"<>|]/g, ""), text: famEml(emailsOf(r), m.subject, m.body) }; });
+        famDownload(famZip(files), `AP Stats family updates ${localDay(new Date().toISOString())}.zip`);
+        use.forEach(r => opened.add(r.x.id)); await log(use, "outlook"); draw();
+        famZipHelp(use.length);
+      } else {                        // web: one tab per draft, a batch at a time
+        const batch = use.slice(0, MAIL_BATCH); let blocked = false;
+        for (const r of batch) { const m = famEmail(r.x, r.fi, t); r.m = m; const w = window.open(url(emailsOf(r), m, "web"), "_blank"); if (!w) { blocked = true; break; } opened.add(r.x.id); }
+        await log(batch.filter(r => opened.has(r.x.id)), "outlook"); draw();
+        if (blocked) alertBox("Chrome blocked the extra tabs. Click the 🚫 icon at the right end of the address bar, choose Always allow pop-ups from this site, then click Open all again.");
+        else if (use.length > batch.length) alertBox(`Opened ${batch.length}. Click Open all again for the next ${Math.min(MAIL_BATCH, use.length - batch.length)}.`, true);
+      }
+    };
+    document.getElementById("fdl").onclick = async () => {
+      const msg = document.getElementById("fmsg"), t = famTpl();
+      let items = withE.map(r => { const m = famEmail(r.x, r.fi, t); return { r, m, To: emailsOf(r).join(";"), Subject: m.subject, Body: famHTML(m.body), Student: `${r.x.first} ${r.x.last} (${SL(r.x.section)})`, Kind: m.kind === "behind" ? "Behind" : "On track" }; });
+      if (cfg.test) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cfg.me || "")) { msg.innerHTML = `<span class="bad">Type your school email in the Tests go to box first.</span>`; return; }
+        items = items.slice(0, 3).map(i => ({ ...i, To: cfg.me, Subject: `[TEST for ${i.Student}] ${i.Subject}` })); }
+      msg.textContent = "Building the file…";
+      try {
+        if (!window.ExcelJS) await new Promise((ok, bad) => { const sc = document.createElement("script");
+          sc.src = "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"; sc.onload = ok; sc.onerror = () => bad(new Error("Couldn't load the Excel tool. Check your internet connection.")); document.head.appendChild(sc); });
+        const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Emails");
+        ws.addTable({ name: "Emails", ref: "A1", headerRow: true, style: { theme: "TableStyleLight9", showRowStripes: true },
+          columns: ["To", "Subject", "Body", "Student", "Kind"].map(n => ({ name: n })), rows: items.map(i => [i.To, i.Subject, i.Body, i.Student, i.Kind]) });
+        ws.columns.forEach((c, k) => c.width = [40, 44, 70, 30, 12][k]);
+        const buf = await wb.xlsx.writeBuffer(), now = new Date();
+        famDownload(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `AP Stats family updates ${localDay(now.toISOString())} ${now.toTimeString().slice(0, 5).replace(":", "")}${cfg.test ? " TEST" : ""}.xlsx`);
+        if (!cfg.test) { await log(items.map(i => ({ x: i.r.x, m: i.m })), "flow"); draw(); }
+        (document.getElementById("fmsg") || msg).innerHTML = `<span class="good">Downloaded ${items.length} email${items.length === 1 ? "" : "s"}${cfg.test ? " (test, all to you)" : ""}.</span> Now save or drag it into OneDrive → <b>AP Stats Emails</b>.`;
+      } catch (e) { msg.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    };
+  };
+  draw();
+}
+function famZipHelp(n) {
+  const ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
+  ov.innerHTML = `<div class="modal" style="max-width:560px"><h2><span>📬 ${n} draft${n === 1 ? "" : "s"} downloaded</span><button class="x" id="cl">×</button></h2>
+    <ol style="line-height:1.7;margin:0 0 10px"><li>Open your Downloads folder and <b>extract</b> the .zip (right-click → <b>Extract All</b>).</li>
+      <li>Open the extracted folder, press <b>Ctrl+A</b> to select every file, then press <b>Enter</b>.</li>
+      <li>Each email opens in Outlook as a ready-to-send draft. Read it and click <b>Send</b>.</li></ol>
+    <p class="mutedtxt" style="margin:0">Nothing is sent until you click Send on each one.</p></div>`;
+  ov.querySelector("#cl").onclick = () => ov.remove(); ov.onclick = e => { if (e.target === ov) ov.remove(); };
+}
+function famPreview(L, id, openOne) {
+  const r = L.find(z => z.x.id === id); if (!r) return;
+  const m = famEmail(r.x, r.fi, famTpl()), to = ((S.famRows || []).find(z => z.id === id) || {}).emails || [];
+  const ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
+  ov.innerHTML = `<div class="modal" style="max-width:720px"><h2><span>👁 ${esc(r.x.first + " " + r.x.last)} · ${m.kind === "behind" ? "behind" : "on track"}</span><button class="x" id="cl">×</button></h2>
+    <p class="mutedtxt" style="margin:-4px 0 8px">To: ${to.length ? esc(to.join("; ")) : "<b>no parent email yet</b>"}</p>
+    <pre style="white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.92rem;margin:0"><b>${esc(m.subject)}</b>\n\n${esc(m.body)}</pre>
+    <div class="row" style="margin-top:12px"><button class="btn" id="po" ${to.length ? "" : "disabled"}>Open in Outlook</button><button class="btn alt" id="pt">Send a test to myself</button></div></div>`;
+  ov.querySelector("#cl").onclick = () => ov.remove(); ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.querySelector("#po").onclick = () => { ov.remove(); openOne(r); };
+  ov.querySelector("#pt").onclick = () => openOne(r, true);
+}
+// ---- the template editor: every piece in its own box, blanks insert at the cursor, live preview for any student
+function famEditor(L, redraw) {
+  let t = famTpl(), pick = (L.find(r => r.fi.behind) || L[0] || {}).x;
+  const sorted = L.slice().sort((p, q) => (q.fi.behind - p.fi.behind) || p.x.last.localeCompare(q.x.last));
+  const ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
+  let last = null;
+  const save = () => { try { localStorage.setItem(famKey(), JSON.stringify(t)); } catch (e) {} };
+  const preview = () => { const r = sorted.find(z => pick && z.x.id === pick.id); const el = ov.querySelector("#fepv");
+    if (!r) { el.textContent = "No students in this list."; return; } const m = famEmail(r.x, r.fi, t); el.innerHTML = `<b>${esc(m.subject)}</b>\n\n${esc(m.body)}`;
+    const unk = [...new Set(FAM_PARTS.flatMap(([k]) => famUnknown(t[k])))]; ov.querySelector("#feunk").innerHTML = unk.length ? `Unknown blank${unk.length === 1 ? "" : "s"}: ${unk.map(u => "<code>{" + esc(u) + "}</code>").join(" ")} (these will show as typed).` : ""; };
+  ov.innerHTML = `<div class="modal" style="max-width:1080px"><h2><span>✏️ Family update email</span><button class="x" id="cl">×</button></h2>
+    <p class="mutedtxt" style="margin-top:-6px">Click a blank to put it where your cursor is. The wording is saved on this computer.</p>
+    <div class="chips" style="margin-bottom:10px">${FAM_BLANKS.map(b => `<button class="chip" data-blank="${esc(b)}">{${esc(b)}}</button>`).join("")}</div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px">
+      <div>${FAM_PARTS.map(([k, l, rowsN]) => `<label style="display:block;font-weight:700;margin:8px 0 2px">${esc(l)}</label>${rowsN === 1 ? `<input type="text" data-part="${k}" style="width:100%" value="${esc(t[k])}">` : `<textarea data-part="${k}" rows="${rowsN}" style="width:100%;font:inherit;font-size:.9rem">${esc(t[k])}</textarea>`}`).join("")}
+        <div class="row" style="margin-top:10px"><button class="btn alt sm" id="fereset">Reset to the original</button></div></div>
+      <div><div class="row" style="align-items:center;gap:8px"><b>Preview for</b><select id="fepick">${sorted.map(r => `<option value="${r.x.id}" ${pick && r.x.id === pick.id ? "selected" : ""}>${esc(r.x.last + ", " + r.x.first)} · ${r.fi.behind ? "behind" : "on track"}</option>`).join("")}</select></div>
+        <div id="feunk" class="bad" style="font-size:.85rem;margin-top:6px"></div>
+        <pre id="fepv" style="white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.88rem;margin:8px 0 0;max-height:70vh;overflow:auto"></pre></div></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="fedone">Done</button></div></div>`;
+  ov.querySelectorAll("[data-part]").forEach(el => { el.onfocus = () => { last = el; }; el.oninput = () => { t[el.dataset.part] = el.value; save(); preview(); }; });
+  ov.querySelectorAll("[data-blank]").forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => { const el = last || ov.querySelector('[data-part="body"]');
+    const a = el.selectionStart ?? el.value.length, z = el.selectionEnd ?? a, ins = "{" + b.dataset.blank + "}";
+    el.value = el.value.slice(0, a) + ins + el.value.slice(z); el.focus(); el.selectionStart = el.selectionEnd = a + ins.length; el.oninput(); }; });
+  ov.querySelector("#fepick").onchange = e => { pick = sorted.find(r => r.x.id === +e.target.value).x; preview(); };
+  ov.querySelector("#fereset").onclick = () => { if (!confirm("Put back the original wording for every part?")) return; try { localStorage.removeItem(famKey()); } catch (e) {} ov.remove(); famEditor(L, redraw); };
+  const close = () => { ov.remove(); redraw(); };
+  ov.querySelector("#cl").onclick = close; ov.querySelector("#fedone").onclick = close;
+  preview();
+}
+// ---- paste or upload parent emails: finds every address on a row and matches the row to a student by name
+function famPaste(all, by, redraw) {
+  const nz = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
+  let found = [];
+  const parse = text => {
+    const out = [];
+    for (const line of String(text).split(/\r?\n/)) {
+      const ems = [...new Set((line.match(/[^\s@,;<>"'()]+@[^\s@,;<>"'()]+\.[a-z]{2,}/gi) || []).map(e => e.toLowerCase()))]; if (!ems.length) continue;
+      const rest = line.replace(/[^\s@,;<>"'()]+@[^\s@,;<>"'()]+\.[a-z]{2,}/gi, " ");
+      const words = nz(rest).split(" ").filter(Boolean);
+      const hits = all.filter(x => { const f = nz(x.first).split(" "), l = nz(x.last).split(" "), c = nz(x.canvas_name || "").split(" ").filter(Boolean);
+        return (f.every(w => words.includes(w)) && l.every(w => words.includes(w))) || (c.length > 1 && c.every(w => words.includes(w))); });
+      out.push({ raw: line.trim().slice(0, 120), ems, sid: hits.length === 1 ? hits[0].id : null, many: hits.length > 1 });
+    }
+    return out;
+  };
+  const draw = () => {
+    const ok = found.filter(f => f.sid), need = found.filter(f => !f.sid);
+    ov.innerHTML = `<div class="modal" style="max-width:860px"><h2><span>📋 Paste parent emails</span><button class="x" id="cl">×</button></h2>
+      <p class="mutedtxt" style="margin-top:-6px">Paste rows from anywhere (a spreadsheet, a PowerSchool or Canvas export, a list in an email), or upload a CSV. Each row needs the student's name and one or more email addresses. Names can be "Last, First" or "First Last".</p>
+      <textarea id="fptext" rows="7" style="width:100%;font:inherit;font-size:.9rem" placeholder="Anderson, Ava, parent1@example.com, parent2@example.com"></textarea>
+      <div class="row" style="margin-top:8px;align-items:center"><input type="file" id="fpfile" accept=".csv,.txt"><button class="btn alt" id="fpgo">Find emails</button>
+        <label class="row" style="gap:6px;margin-left:auto"><input type="checkbox" id="fprep" ${S.famReplace ? "checked" : ""}> Replace saved emails (unchecked: add to them)</label></div>
+      ${found.length ? `<p style="margin:12px 0 6px"><b>${ok.length} row${ok.length === 1 ? "" : "s"} matched</b>${need.length ? ` · <span class="bad">${need.length} need a student picked</span>` : ""}</p>
+      <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px"><table class="t"><thead><tr><th>Row</th><th>Emails</th><th>Student</th></tr></thead><tbody>
+        ${found.map((f, i) => `<tr><td class="mutedtxt" style="font-size:.82rem">${esc(f.raw)}</td><td>${f.ems.map(esc).join("<br>")}</td>
+          <td><select data-fpi="${i}"><option value="">${f.many ? "Several match, pick one…" : "Pick a student…"}</option>${all.slice().sort((p, q) => p.last.localeCompare(q.last)).map(x => `<option value="${x.id}" ${f.sid === x.id ? "selected" : ""}>${esc(x.last + ", " + x.first)} (${esc(SL(x.section))})</option>`).join("")}</select></td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="row" style="margin-top:12px;align-items:center"><button class="btn" id="fpsave" ${ok.length ? "" : "disabled"}>Save emails for ${ok.length} student${ok.length === 1 ? "" : "s"}</button><span class="mutedtxt" id="fpmsg"></span></div>` : ""}</div>`;
+    ov.querySelector("#cl").onclick = () => ov.remove();
+    ov.querySelector("#fprep").onchange = e => { S.famReplace = e.target.checked; };
+    ov.querySelector("#fpgo").onclick = () => { found = parse(ov.querySelector("#fptext").value); draw(); };
+    ov.querySelector("#fpfile").onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { found = parse(rd.result); draw(); }; rd.readAsText(f); };
+    ov.querySelectorAll("[data-fpi]").forEach(s => s.onchange = () => { found[+s.dataset.fpi].sid = s.value ? +s.value : null; draw(); });
+    const sv = ov.querySelector("#fpsave"); if (sv) sv.onclick = async () => {
+      const m = new Map();
+      for (const f of found.filter(f => f.sid)) m.set(f.sid, [...(m.get(f.sid) || (S.famReplace ? [] : ((by.get(f.sid) || {}).emails || []))), ...f.ems]);
+      const rowsOut = [...m.entries()].map(([id, ems]) => ({ id, emails: [...new Set(ems)] }));
+      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify(rowsOut) });
+        rowsOut.forEach(r => { const e = by.get(r.id); if (e) e.emails = r.emails; else by.set(r.id, { id: r.id, emails: r.emails }); });
+        ov.remove(); alertBox(`Saved parent emails for ${rowsOut.length} student${rowsOut.length === 1 ? "" : "s"}.`, true); redraw(); }
+      catch (e) { ov.querySelector("#fpmsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    };
+  };
+  draw();
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
 }
 
 // ---------------- INSIGHTS ----------------
