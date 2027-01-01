@@ -312,7 +312,7 @@
 </head>
 <body>
 <header>
-  <div class="brand">BR: AP Statistics <small>Homework</small></div>
+  <div class="brand">BR: AP Statistics <small id="hsub"></small></div>
   <div class="hdr-r"><a class="helplink" href="help.html" target="_blank" rel="noopener" title="How this site works">❓ Help</a><div class="who" id="who"></div></div>
 </header>
 <main id="app"><div class="center">Loading…</div></main>
@@ -368,6 +368,7 @@ const state = { token: store.get(TOKEN_KEY), me: null, assignment: null, pending
 
 // ---------------- LOGIN ----------------
 async function showLogin(note, teacher) {
+  setSub("");
   who.innerHTML = "";
   app.innerHTML = `<div class="center">Loading classes…</div>`;
   let secs;
@@ -578,8 +579,11 @@ async function skillsCard() {
 }
 
 // ---------------- TABS: Homework | Assessments (Tests · Test corrections) ----------------
+// The small label next to "BR: AP Statistics" in the header follows the page you're on
+function setSub(t) { const el = document.getElementById("hsub"); if (el) el.textContent = t || ""; }
 function tabsHTML(on) {
   const asm = on === "tests" || on === "corr";
+  setSub({ home: "Home", hw: "Homework", tests: "Tests", corr: "Test corrections" }[on] || "");
   return `<div class="tabs"><button data-tab="home" class="${on === "home" ? "on" : ""}">🏠 Home</button><button data-tab="hw" class="${on === "hw" ? "on" : ""}">Homework</button><button data-tab="asm" class="${asm ? "on" : ""}">Assessments</button></div>`
     + (asm ? `<div class="subtabs"><button data-tab="tests" class="${on === "tests" ? "on" : ""}">Tests</button><button data-tab="corr" class="${on === "corr" ? "on" : ""}">Test corrections</button></div>` : "");
 }
@@ -829,6 +833,7 @@ async function shareParent(fresh) {
 
 // Parent view: index.html?parent=KEY shows one student's homework, read only
 async function showParent(key) {
+  setSub("Parent view");
   who.innerHTML = `<span>👪 Parent view</span>`;
   app.innerHTML = `<div class="center">Loading…</div>`;
   let d;
@@ -854,6 +859,7 @@ async function showParent(key) {
 
 // ---------------- ASSIGNMENT ----------------
 async function showAssignment(id) {
+  setSub("Homework");
   app.innerHTML = `<div class="center">Loading…</div>`;
   const annP = annLoad(id);
   try { state.assignment = await rpc("aps_assignment", { p_token: state.token, p_assignment: id }); await annP; }
