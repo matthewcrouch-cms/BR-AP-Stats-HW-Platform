@@ -1251,11 +1251,14 @@ function famEmail(x, fi, tpl) {
   v.topics = fi.weak.length ? fill(tpl.topics) : "";
   v.link = fill(fi.key ? tpl.link_yes : tpl.link_no);
   const body = fill(tpl.body).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-  return { subject: fill(tpl.subject).trim(), body, kind: fi.behind ? "behind" : "on_track" };
+  return { subject: famPlain(fill(tpl.subject)).trim(), body, kind: fi.behind ? "behind" : "on_track" };
 }
 // HTML for Power Automate ("Send an email (V2)" treats the body as HTML): bullets become a list, links become links
+// Formatting in the wording: **bold**, *italics*, __underline__ (the B / I / U buttons in the editor add these)
+const famFmt = h => h.replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+?)__/g, "<u>$1</u>").replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, "$1<i>$2</i>");
+const famPlain = t => String(t).replace(/\*\*([^*\n]+?)\*\*/g, "$1").replace(/__([^_\n]+?)__/g, "$1").replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, "$1$2");
 function famHTML(body) {
-  const link = t => esc(t).replace(/\bhttps?:\/\/[^\s<]+/g, m => `<a href="${m}">${m}</a>`);
+  const link = t => famFmt(esc(t)).replace(/\bhttps?:\/\/[^\s<]+/g, m => `<a href="${m}">${m}</a>`);
   const out = []; let ul = false;
   for (const line of body.split("\n")) {
     if (/^•\s/.test(line)) { if (!ul) { if (out.length) out[out.length - 1] = out[out.length - 1].replace(/<br>$/, ""); out.push("<ul>"); ul = true; } out.push(`<li>${link(line.replace(/^•\s*/, ""))}</li>`); continue; }
@@ -1284,9 +1287,10 @@ function famZip(files) {
   return new Blob([...parts, ...central, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(off), ...u16(0)])], { type: "application/zip" });
 }
 const famB64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-function famEml(to, subject, body) {
-  const b64 = famB64(body.replace(/\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
-  return `X-Unsent: 1\r\nTo: ${to.join("; ")}\r\nSubject: =?UTF-8?B?${famB64(subject)}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n`;
+function famEml(to, subject, body) {   // an HTML draft, so bold / italics / underline and the bullet list come through
+  const html = `<html><head><meta charset="utf-8"></head><body style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${famHTML(body)}</body></html>`;
+  const b64 = famB64(html).replace(/.{76}/g, "$&\r\n");
+  return `X-Unsent: 1\r\nTo: ${to.join("; ")}\r\nSubject: =?UTF-8?B?${famB64(subject)}?=\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n`;
 }
 function famDownload(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
@@ -1309,7 +1313,7 @@ async function renderFamily() {
     return [...new Set(cfg.to === "student" ? st : cfg.to === "both" ? [...parentsOf(r), ...st] : parentsOf(r))]; };
   const toLabel = { parents: "parent email", student: "student email", both: "email" }[cfg.to] || "email";
   const url = (to, m, app) => {
-    if (app === "web") return "https://outlook.office.com/mail/deeplink/compose?" + [["to", to.join(";")], ["subject", m.subject], ["body", m.body]].filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+    if (app === "web") return "https://outlook.office.com/mail/deeplink/compose?" + [["to", to.join(";")], ["subject", m.subject], ["body", famPlain(m.body)]].filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
     return "mailto:" + to.map(encodeURIComponent).join(";") + "?" + [["subject", m.subject], ["body", m.body]].map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   };
   const log = async (items, how) => { if (!rows) return; try { await rpc("aps_t_family_sent", { p_password: S.pw, p_rows: items.map(r => ({ id: r.x.id, kind: r.m.kind, how })) });
@@ -1319,10 +1323,9 @@ async function renderFamily() {
     const m = famEmail(r.x, r.fi, famTpl()), to = toMe ? [cfg.me] : emailsOf(r);
     if (!to.length || !to[0]) return alertBox(toMe ? "Type your school email first (box at the top)." : `No ${toLabel} for ${r.x.first} ${r.x.last} yet.`);
     if (cfg.app === "web") window.open(url(to, m, "web"), "_blank");
-    else { let u = url(to, m, "app");
-      if (u.length > 1900) { u = url(to, { subject: m.subject, body: "" }, "app"); try { await navigator.clipboard.writeText(m.body); } catch (e) {}
-        alertBox(`This email is long, so the draft opens without its message. The message is copied: click in the draft and press Ctrl+V.`, true); }
-      window.location.href = u; }
+    else {   // desktop: a formatted draft file (a mailto link can only carry plain text); clicking it opens the draft in Outlook
+      famDownload(new Blob([famEml(to, m.subject, m.body)], { type: "message/rfc822" }), `${r.x.last} ${r.x.first} - AP Stats update${toMe ? " (test)" : ""}.eml`.replace(/[\\/:*?"<>|]/g, ""));
+      alertBox(`Draft downloaded. Click it in Chrome's download bar (or your Downloads folder) and it opens in Outlook, ready to send.`, true); }
     if (!toMe) { opened.add(r.x.id); await log([{ x: r.x, m }], "outlook"); draw(); }
   };
   const draw = () => {
@@ -1435,7 +1438,7 @@ function famPreview(L, id, openOne, emailsOf) {
   const ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
   ov.innerHTML = `<div class="modal" style="max-width:720px"><h2><span>👁 ${esc(r.x.first + " " + r.x.last)} · ${m.kind === "behind" ? "behind" : "on track"}</span><button class="x" id="cl">×</button></h2>
     <p class="mutedtxt" style="margin:-4px 0 8px">To: ${to.length ? esc(to.join("; ")) : "<b>no email yet</b>"}</p>
-    <pre style="white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.92rem;margin:0"><b>${esc(m.subject)}</b>\n\n${esc(m.body)}</pre>
+    <div style="background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.92rem;margin:0"><b>${esc(m.subject)}</b><br><br>${famHTML(m.body)}</div>
     <div class="row" style="margin-top:12px"><button class="btn" id="po" ${to.length ? "" : "disabled"}>Open in Outlook</button><button class="btn alt" id="pt">Send a test to myself</button></div></div>`;
   ov.querySelector("#cl").onclick = () => ov.remove(); ov.onclick = e => { if (e.target === ov) ov.remove(); };
   ov.querySelector("#po").onclick = () => { ov.remove(); openOne(r); };
@@ -1449,19 +1452,27 @@ function famEditor(L, redraw) {
   let last = null;
   const save = () => { try { localStorage.setItem(famKey(), JSON.stringify(t)); } catch (e) {} };
   const preview = () => { const r = sorted.find(z => pick && z.x.id === pick.id); const el = ov.querySelector("#fepv");
-    if (!r) { el.textContent = "No students in this list."; return; } const m = famEmail(r.x, r.fi, t); el.innerHTML = `<b>${esc(m.subject)}</b>\n\n${esc(m.body)}`;
+    if (!r) { el.textContent = "No students in this list."; return; } const m = famEmail(r.x, r.fi, t); el.innerHTML = `<b>${esc(m.subject)}</b><br><br>${famHTML(m.body)}`;
     const unk = [...new Set(FAM_PARTS.flatMap(([k]) => famUnknown(t[k])))]; ov.querySelector("#feunk").innerHTML = unk.length ? `Unknown blank${unk.length === 1 ? "" : "s"}: ${unk.map(u => "<code>{" + esc(u) + "}</code>").join(" ")} (these will show as typed).` : ""; };
   ov.innerHTML = `<div class="modal" style="max-width:1080px"><h2><span>✏️ Family update email</span><button class="x" id="cl">×</button></h2>
-    <p class="mutedtxt" style="margin-top:-6px">Click a blank to put it where your cursor is. The wording is saved on this computer.</p>
-    <div class="chips" style="margin-bottom:10px">${FAM_BLANKS.map(b => `<button class="chip" data-blank="${esc(b)}">{${esc(b)}}</button>`).join("")}</div>
+    <p class="mutedtxt" style="margin-top:-6px">Click a blank to put it where your cursor is. Select words and click <b>B</b>, <i>I</i> or <u>U</u> (or press Ctrl+B / I / U) to format them. The wording is saved on this computer.</p>
+    <div class="chips" style="margin-bottom:10px"><span class="seg" style="margin-right:8px"><button data-fmt="**" title="Bold (Ctrl+B)"><b>B</b></button><button data-fmt="*" title="Italics (Ctrl+I)"><i>I</i></button><button data-fmt="__" title="Underline (Ctrl+U)"><u>U</u></button></span>${FAM_BLANKS.map(b => `<button class="chip" data-blank="${esc(b)}">{${esc(b)}}</button>`).join("")}</div>
     <div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px">
       <div>${FAM_PARTS.map(([k, l, rowsN]) => `<label style="display:block;font-weight:700;margin:8px 0 2px">${esc(l)}</label>${rowsN === 1 ? `<input type="text" data-part="${k}" style="width:100%" value="${esc(t[k])}">` : `<textarea data-part="${k}" rows="${rowsN}" style="width:100%;font:inherit;font-size:.9rem">${esc(t[k])}</textarea>`}`).join("")}
         <div class="row" style="margin-top:10px"><button class="btn alt sm" id="fereset">Reset to the original</button></div></div>
       <div><div class="row" style="align-items:center;gap:8px"><b>Preview for</b><select id="fepick">${sorted.map(r => `<option value="${r.x.id}" ${pick && r.x.id === pick.id ? "selected" : ""}>${esc(r.x.last + ", " + r.x.first)} · ${r.fi.behind ? "behind" : "on track"}</option>`).join("")}</select></div>
         <div id="feunk" class="bad" style="font-size:.85rem;margin-top:6px"></div>
-        <pre id="fepv" style="white-space:pre-wrap;background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:.88rem;margin:8px 0 0;max-height:70vh;overflow:auto"></pre></div></div>
+        <div id="fepv" style="background:#FAFCFE;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:.88rem;margin:8px 0 0;max-height:70vh;overflow:auto"></div></div></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="fedone">Done</button></div></div>`;
-  ov.querySelectorAll("[data-part]").forEach(el => { el.onfocus = () => { last = el; }; el.oninput = () => { t[el.dataset.part] = el.value; save(); preview(); }; });
+  const wrap = (el, mk) => { const a = el.selectionStart ?? 0, z = el.selectionEnd ?? a, v = el.value, sel = v.slice(a, z);
+    // already wrapped: take the marks off; otherwise add them (an empty selection puts the marks in and the cursor between them)
+    if (sel.startsWith(mk) && sel.endsWith(mk) && sel.length >= 2 * mk.length) { el.value = v.slice(0, a) + sel.slice(mk.length, sel.length - mk.length) + v.slice(z); el.selectionStart = a; el.selectionEnd = z - 2 * mk.length; }
+    else if (v.slice(a - mk.length, a) === mk && v.slice(z, z + mk.length) === mk) { el.value = v.slice(0, a - mk.length) + sel + v.slice(z + mk.length); el.selectionStart = a - mk.length; el.selectionEnd = z - mk.length; }
+    else { el.value = v.slice(0, a) + mk + sel + mk + v.slice(z); el.selectionStart = a + mk.length; el.selectionEnd = z + mk.length; }
+    el.focus(); el.oninput(); };
+  ov.querySelectorAll("[data-part]").forEach(el => { el.onfocus = () => { last = el; }; el.oninput = () => { t[el.dataset.part] = el.value; save(); preview(); };
+    el.onkeydown = e => { if (!(e.ctrlKey || e.metaKey)) return; const mk = { b: "**", i: "*", u: "__" }[e.key.toLowerCase()]; if (mk) { e.preventDefault(); wrap(el, mk); } }; });
+  ov.querySelectorAll("[data-fmt]").forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => wrap(last || ov.querySelector('[data-part="body"]'), b.dataset.fmt); });
   ov.querySelectorAll("[data-blank]").forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => { const el = last || ov.querySelector('[data-part="body"]');
     const a = el.selectionStart ?? el.value.length, z = el.selectionEnd ?? a, ins = "{" + b.dataset.blank + "}";
     el.value = el.value.slice(0, a) + ins + el.value.slice(z); el.focus(); el.selectionStart = el.selectionEnd = a + ins.length; el.oninput(); }; });
