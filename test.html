@@ -105,6 +105,15 @@
   .fch{display:flex;gap:8px;flex-wrap:wrap}
   .fch button{border:1.5px solid #C9D7E2;background:#fff;border-radius:10px;padding:8px 18px;font-weight:700;color:var(--ink)}
   .fch button.sel{border-color:var(--blue-dk);background:var(--blue-lt);color:var(--blue-dk)}
+  table.otab{border-collapse:collapse;width:100%;margin:6px 0 0;font-size:.95rem}
+  table.otab th,table.otab td{border:1px solid #B9C9D6;padding:8px 10px;text-align:center;vertical-align:middle}
+  table.otab thead th{background:var(--blue-lt);font-size:.88rem}
+  table.otab tbody th{background:#F7FAFC;text-align:left;font-weight:600;width:38%}
+  table.otab input{width:100%;max-width:150px;font-size:1rem;padding:6px 8px;border:1.5px solid #C9D7E2;border-radius:8px;text-align:center}
+  table.otab td.c-x input{max-width:64px} table.otab td.c-w input{max-width:190px}
+  table.otab input:focus{outline:none;border-color:var(--blue-dk);box-shadow:0 0 0 3px var(--blue-lt)}
+  table.otab .sub{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+  @media (max-width:560px){table.otab{font-size:.85rem} table.otab th,table.otab td{padding:6px 5px} table.otab tbody th{width:auto}}
   table.ftab td input{width:90px;font-size:1rem;padding:6px 8px;border:1.5px solid #C9D7E2;border-radius:8px;text-align:center}
   .num{font-size:1.1rem;padding:8px 10px;border:1.5px solid #C9D7E2;border-radius:10px;width:200px}
   .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:15}
@@ -348,6 +357,11 @@ function frqHTML(q, v) {
       `<button type="button" data-fk="${esc(x.id)}" data-v="${esc(o)}" class="${on.includes(o) ? "sel" : ""}" aria-pressed="${on.includes(o)}"><span class="bx">${on.includes(o) ? "☑" : "☐"}</span> ${esc(o)}</button>`).join("")}</div></div>`; }
     if (x.type === "table") return `<div class="ff"><table class="grid ftab"><tr>${(x.head || []).map(h => `<th>${esc(h)}</th>`).join("")}</tr>
       <tr><th>${esc(x.label || "")}</th>${(x.ids || []).map(id => `<td><input data-f="${esc(id)}" autocomplete="off" maxlength="20" aria-label="${esc(x.label || "")} for x = ${esc((x.head || [])[1 + x.ids.indexOf(id)] || "")}" value="${esc(v[id] || "")}"></td>`).join("")}</tr></table></div>`;
+    if (x.type === "rows") {   // several rows of boxes: a label on the left, then one box per column (e.g. outcome | X | work | probability)
+      const sub = x.sub || [], cols = x.cols || [];
+      return `<div class="ff"><table class="otab"><thead><tr>${(x.head || []).map((h, k) => `<th>${esc(h)}${sub[k] ? `<span class="sub">${esc(sub[k])}</span>` : ""}</th>`).join("")}</tr></thead><tbody>${(x.rows || []).map(r =>
+        `<tr><th scope="row">${esc(r.label || "")}</th>${(r.ids || []).map((id, k) => `<td class="c-${esc(cols[k] || "")}"><input data-f="${esc(id)}" autocomplete="off" maxlength="${cols[k] === "w" ? 80 : 20}" aria-label="${esc(r.label || "")}: ${esc((x.head || [])[k + 1] || "")}" value="${esc(v[id] || "")}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    }
     return "";
   }).join("");
 }

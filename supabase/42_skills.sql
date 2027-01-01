@@ -103,14 +103,10 @@ insert into aps_skill_tm(test_id, sort, label, skills) values
   ('ap-midterm-u125', null, '1(d)', array['k1_6']::text[]),
   ('ap-midterm-u125', null, '1(e)', array['k1_7']::text[]),
   ('ap-midterm-u125', null, '1(f)', array['k1_7']::text[]),
-  ('ap-midterm-u125', null, '2(a)', array['k2_11p']::text[]),
-  ('ap-midterm-u125', null, '2(b)', array['k2_11q']::text[]),
-  ('ap-midterm-u125', null, '2(c)', array['k1_9']::text[]),
-  ('ap-midterm-u125', null, '2(d)', array['k2_10p']::text[]),
-  ('ap-midterm-u125', null, '3(a)', array['k2_8']::text[]),
-  ('ap-midterm-u125', null, '3(b)', array['k2_9']::text[]),
-  ('ap-midterm-u125', null, '3(c)', array['k2_6']::text[]),
-  ('ap-midterm-u125', null, '3(d)', array['k2_7i']::text[]);
+  ('ap-midterm-u125', null, '2(a)', array['k2_8']::text[]),
+  ('ap-midterm-u125', null, '2(b)', array['k2_9']::text[]),
+  ('ap-midterm-u125', null, '2(c)', array['k2_6']::text[]),
+  ('ap-midterm-u125', null, '2(d)', array['k2_7i']::text[]);
 
 -- Test corrections reassessment groups → skills
 delete from aps_skill_apc where test_id = 'u2b';
