@@ -41,6 +41,28 @@
   .navsub button:hover{color:var(--blue-dk)}
   .navsub button.on{color:var(--blue-dk);border-bottom-color:var(--orange)}
   .navsub .nsep{width:1px;height:22px;background:#C9D7E2;margin:0 8px;flex:none}
+  /* unit / assignment / test tiles (pickers) */
+  .ustrip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin-bottom:4px}
+  .utile{flex:none;min-width:112px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;text-align:left;color:var(--ink)}
+  .utile:hover,.atile:hover{border-color:var(--blue)}
+  .utile b{display:block;font-size:1rem;white-space:nowrap}
+  .utile small{color:var(--muted);font-size:.78rem;white-space:nowrap}
+  .utile.on{border-color:var(--blue-dk);background:var(--blue-lt);box-shadow:inset 0 -3px 0 var(--orange)}
+  .utile .now{font-size:.66rem;font-weight:800;color:#fff;background:var(--orange);border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+  .atiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:16px}
+  .atile{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;text-align:left;color:var(--ink);display:flex;flex-direction:column;justify-content:flex-start;width:100%}
+  .atiles.tt{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+  .atile.on{border-color:var(--blue-dk);box-shadow:0 0 0 3px var(--blue-lt)}
+  .atile .ah{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .atile h3{margin:0 0 2px;font-size:1rem}
+  .atile .meta{color:var(--muted);font-size:.82rem}
+  .abar{height:8px;border-radius:99px;background:#E6EEF4;margin:9px 0 4px;overflow:hidden}.abar i{display:block;height:100%;background:var(--blue)}
+  .tpill{flex:none;display:inline-block;font-size:.72rem;font-weight:800;border-radius:99px;padding:2px 9px;white-space:nowrap}
+  .tpill.open{background:var(--good-lt);color:var(--good)} .tpill.closed{background:#EEF2F5;color:var(--muted)} .tpill.soon{background:var(--warn-lt);color:var(--warn)}
+  .tpill.live{background:#FDECEC;color:#C62828} .tpill.grade{background:var(--orange-lt);color:#B34A00} .tpill.done{background:var(--good-lt);color:var(--good)}
+  .tstats{display:flex;gap:16px;margin-top:10px;font-size:.8rem;color:var(--muted);flex-wrap:wrap}.tstats b{color:var(--ink);font-size:1rem;display:block}
+  .sechead{font-size:.76rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:6px 0 8px}
+  .navsub .ntitle{margin:0 8px 0 2px;font-weight:800;color:var(--ink);white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
   .navsub select{margin-right:8px;font-weight:700;max-width:260px}
   main{max-width:1280px;margin:0 auto;padding:22px 16px 80px}
   h1{font-size:1.35rem;margin:0 0 4px} h2{font-size:1.1rem;margin:0 0 10px}
@@ -323,11 +345,30 @@ function currentAssignment() {
   const past = opened.sort((x, y) => new Date(ref(y).due) - new Date(ref(x).due) || y.sort - x.sort);
   return past[0] || as[0] || null;
 }
+// Unit tiles (replaces the old unit dropdown): the unit students are in now is marked NOW and opens first.
 function unitPicker() {
-  const us = units(); if (!S.unit || !us.includes(S.unit)) { const c = currentAssignment(); S.unit = c && us.includes(c.unit) ? c.unit : us[us.length - 1] || null; }
-  return us.length > 1 ? `<select id="unitpick">${us.map(u => `<option value="${esc(u)}" ${u === S.unit ? "selected" : ""}>Unit ${esc(u)}</option>`).join("")}</select>` : "";
+  const us = units(), cur = currentAssignment(); if (!S.unit || !us.includes(S.unit)) S.unit = cur && us.includes(cur.unit) ? cur.unit : us[us.length - 1] || null;
+  if (us.length < 2) return "";
+  return `<div class="ustrip" role="tablist" aria-label="Units">${us.map(u => { const n = S.data.assignments.filter(a => a.unit === u).length;
+    return `<button class="utile ${u === S.unit ? "on" : ""}" data-unit="${esc(u)}" role="tab" aria-selected="${u === S.unit}"><b>Unit ${esc(u)}${cur && cur.unit === u ? `<span class="now">NOW</span>` : ""}</b><small>${n} assignment${n === 1 ? "" : "s"}</small></button>`; }).join("")}</div>`;
 }
-function wireUnitPicker(cb) { const el = document.getElementById("unitpick"); if (el) el.onchange = () => { S.unit = el.value; cb(); }; }
+function wireUnitPicker(cb) { app.querySelectorAll("[data-unit]").forEach(b => b.onclick = () => { if (S.unit === b.dataset.unit) return; S.unit = b.dataset.unit; cb(); }); }
+// One assignment's status for its tile: due date, open / past due / opens soon, and the share of students (in the section filter) who finished it
+function asgStatus(a, sm) {
+  const secs = S.sec && S.sec !== "all" ? [S.sec] : Object.keys(a.dates || {}), d = secs.map(x => (a.dates || {})[x]).filter(Boolean)[0], now = Date.now();
+  const kids = S.data.students.filter(x => x.active && !x.is_test && (S.sec === "all" || !S.sec || x.section === S.sec) && a.dates && a.dates[x.section]);
+  const fin = kids.filter(x => { const v = summary(x, a, sm); return v.total && v.done >= v.total; }).length;
+  const pct = kids.length ? Math.round(100 * fin / kids.length) : 0;
+  const pill = !d ? ["Not scheduled", "closed"] : now < new Date(d.opens).getTime() ? ["Opens " + fmtD(d.opens), "soon"] : now <= new Date(d.due).getTime() ? ["Open", "open"] : ["Past due", "closed"];
+  return { d, pct, pill, n: kids.length };
+}
+function asgTiles(list, selId, allTile) {
+  const sm = stateMap();
+  return `<div class="atiles">${allTile ? `<button class="atile ${!selId ? "on" : ""}" data-atile="all"><div class="ah"><h3>${esc(allTile)}</h3></div><div class="meta">Every assignment in the unit</div></button>` : ""}${list.map(a => {
+    const st = asgStatus(a, sm);
+    return `<button class="atile ${a.id === selId ? "on" : ""}" data-atile="${esc(a.id)}"><div class="ah"><h3>${esc(asgName(a))}</h3><span class="tpill ${st.pill[1]}">${esc(st.pill[0])}</span></div>
+      <div class="meta">${st.d ? "Due " + esc(fmtD(st.d.due)) : "No dates yet"}</div><div class="abar"><i style="width:${st.pct}%"></i></div><div class="meta">${st.n ? `${st.pct}% of students finished` : "No students yet"}</div></button>`; }).join("")}</div>`;
+}
 
 // Gradebook columns: each grade group is one column (average of its lessons); lessons not in a group stand alone
 function columns(unit) {
@@ -379,10 +420,10 @@ function render() {
 const NAV = [
   { k: "today", l: "🏠 Today", tabs: [["today", "Today"]] },
   { k: "hw", l: "📚 Homework", tabs: [["grades", "Gradebook"], ["insights", "Question insights"], ["schedule", "Homework schedule"], ["export", "Export to Canvas"]] },
-  { k: "tests", l: "📝 Tests", tabs: [["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
+  { k: "tests", l: "📝 Tests", tabs: [["tests:home", "🗂 All tests"], ["tests:live", "🔴 Live"], ["tests:results", "📊 Results"], ["tests:grade", "✍️ Grade FRQs"], ["tests:questions", "📋 Questions"], ["tests:settings", "⚙️ Settings"], ["|"], ["corr", "Test corrections"]] },
   { k: "setup", l: "🧑‍🏫 Class setup", tabs: [["roster", "Roster & PINs"], ["backup", "💾 Backup"]] },
 ];
-const tabKey = () => S.tab === "tests" ? "tests:" + (S.tmSub || "live") : S.tab;
+const tabKey = () => S.tab === "tests" ? "tests:" + (S.tmSub || "home") : S.tab;
 // Test mode off for this teacher: the Tests section keeps only Test corrections. Admin: a "Test mode for teachers" page in Class setup.
 const navList = () => NAV.map(n => n.k === "tests" && S.tmMe && !S.tmMe.tests_on ? Object.assign({}, n, { tabs: n.tabs.filter(([k]) => k === "corr") })
   : n.k === "setup" && S.tmMe && S.tmMe.admin ? Object.assign({}, n, { tabs: [...n.tabs, ["tmadmin", "🛡 Test mode for teachers"]] }) : n);
@@ -399,11 +440,15 @@ function drawNav() {
   const t = S.tab === "tests" && S.tm && S.tm.length ? (S.tm.find(x => x.id === S.tmT) || S.tm[0]) : null;
   const hasFrq = !S.tm || S.tm.some(x => x.frq);     // until tests load, show it
   nav.innerHTML = `<div class="navtop">${navList().map(n => `<button data-ns="${n.k}" class="${n.k === cur.k ? "on" : ""}">${n.l}${n.k === "today" && S.cd && cdPending().length ? ` <span class="nbadge" title="Test corrections finished and not checked off yet">${cdPending().length}</span>` : ""}</button>`).join("")}</div>
-    ${cur.tabs.length < 2 ? "" : `<div class="navsub">${cur.k === "tests" && S.tm && S.tm.length > 1 && S.tab === "tests" ? `<select id="tmpick" aria-label="Which test">${S.tm.map(x => `<option value="${esc(x.id)}" ${t && x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
-      ${cur.tabs.filter(([k]) => k !== "tests:grade" || (t ? t.frq : hasFrq)).map(([k, l]) => k === "|" ? `<span class="nsep"></span>` : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>`).join("")}</div>`}`;
+    ${cur.tabs.length < 2 ? "" : `<div class="navsub">${(() => {
+      // Tests: "All tests" (the tiles) is home; a test's own pages show only once you've opened a test, with its name in front
+      const inTest = cur.k === "tests" && S.tab === "tests" && key !== "tests:home" && t;
+      const tabs = cur.k !== "tests" ? cur.tabs : cur.tabs.filter(([k]) => !k.startsWith("tests:") || k === "tests:home" || (inTest && (k !== "tests:grade" || t.frq)));
+      return tabs.map(([k, l]) => k === "|" ? (cur.k === "tests" && !inTest ? "" : `<span class="nsep"></span>`)
+        : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>${k === "tests:home" ? `<span class="nsep"></span>${inTest ? `<span class="ntitle" title="${esc(t.title)}">${esc(t.title)}</span>` : ""}` : ""}`).join("");
+    })()}</div>`}`;
   nav.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { const n = navList().find(x => x.k === b.dataset.ns); if (n.k !== cur.k) goTab(n.tabs.some(([k]) => k === S.lastTab[n.k]) ? S.lastTab[n.k] : n.tabs[0][0]); });
   nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => goTab(b.dataset.t));
-  const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; clearInterval(S.tmTimer); renderTests(); };
 }
 
 // ---- Test mode for teachers (admin only): turn Test mode on teacher by teacher, and give a teacher her own copy of a test
@@ -622,16 +667,14 @@ function renderGrades() {
   app.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Gradebook</h1>
       <p class="sub">Scores out of 100 update live as students work. Click any score for question-by-question detail, an extension, or a reset.</p></div>
-      <div class="row">${up}<button class="btn alt" id="rf">↻ Refresh</button></div></div>
+      <div class="row"><button class="btn alt" id="rf">↻ Refresh</button></div></div>
+    ${up}${asgTiles(unitAs, one ? one.id : null, "All in Unit " + S.unit)}
     ${!all.length ? `<div class="card">No students yet. Add them on the <b>Roster & PINs</b> tab.</div>` : `
     <div class="card rtools">
       <input type="search" id="gq" placeholder="🔍 Find a student…" value="${esc(S.gq)}" autocomplete="off">
       <div class="rrow"><span class="rlab">Section</span><div class="chips">
         <button class="chip ${S.sec === "all" ? "on" : ""}" data-sec="all">All <span>${secCount("all")}</span></button>
         ${S.data.sections.map(c => `<button class="chip ${S.sec === c.id ? "on" : ""}" data-sec="${esc(c.id)}">${esc(c.label || c.id)} <span>${secCount(c.id)}</span></button>`).join("")}</div></div>
-      <div class="rrow"><span class="rlab">Assignment</span><div class="chips">
-        <button class="chip ${!one ? "on" : ""}" data-asg="all">All in Unit ${esc(S.unit)}</button>
-        ${unitAs.map(a => `<button class="chip ${one && one.id === a.id ? "on" : ""}" data-asg="${esc(a.id)}">${esc(shortLabel(a))}</button>`).join("")}</div></div>
       <div class="rrow"><span class="rlab">Show</span><div class="chips">
         ${stats.map(([k, l, f]) => `<button class="chip ${S.gstat === k ? "on" : ""}" data-stat="${k}">${l} <span>${statCount(f)}</span></button>`).join("")}</div></div>
       <div class="rrow"><span class="rlab">Sort</span><div class="seg"><button data-sort="last" class="${S.gsort === "last" ? "on" : ""}">Last name</button><button data-sort="sec" class="${S.gsort === "sec" ? "on" : ""}">Section</button><button data-sort="gap" class="${S.gsort === "gap" ? "on" : ""}">Furthest behind</button><button data-sort="avg" class="${S.gsort === "avg" ? "on" : ""}">Lowest ${one ? "score" : "avg"}</button></div></div>
@@ -643,6 +686,7 @@ function renderGrades() {
     <p class="mutedtxt">"Behind pace" means a student has finished fewer questions than they should have by today: everything once it's due, otherwise each Day whose <b>finish by</b> date has passed (set on the Schedule tab). If an assignment has no finish-by dates, the pace is spread evenly from open to due. "Missing" means past due and not finished. ${one ? "" : `Avg counts every assignment scheduled for that student's section (unfinished work counts as 0). `}"·" means not scheduled for that section yet. Pick one assignment above to see each student's pace and to email about just that assignment.</p>`}`;
   document.getElementById("rf").onclick = refresh;
   wireUnitPicker(() => { S.gasg = "all"; renderGrades(); });
+  app.querySelectorAll("[data-atile]").forEach(b => b.onclick = () => { S.gasg = b.dataset.atile; renderGrades(); });
   if (!all.length) return;
   const draw = () => {
     const list = shown();
@@ -834,7 +878,7 @@ function renderToday() {
                      : `<div class="ttcd"><span>AP Statistics exam day. Good luck, Wolves!</span></div>`}
             ${nextDue ? `<div class="row" style="gap:10px;flex-wrap:nowrap"><span class="ttdate">${fmtD(nextDue.d.due)}</span><span style="flex:1">${esc(asgName(nextDue.a))} due ${ttWhen(nextDue.d.due).split(", ").slice(-1)[0]}${many && chosen.length > 1 ? ` <span class="mutedtxt">(${esc(nextDue.c.label || nextDue.c.id)})</span>` : ""}</span></div>` : ""}
             ${nextOpen ? `<div class="row" style="gap:10px;flex-wrap:nowrap"><span class="ttdate">${fmtD(nextOpen.d.opens)}</span><span style="flex:1">${esc(asgName(nextOpen.a))} opens${many && chosen.length > 1 ? ` <span class="mutedtxt">(${esc(nextOpen.c.label || nextOpen.c.id)})</span>` : ""}</span></div>` : ""}
-            <div class="row" style="gap:12px;flex-wrap:wrap"><a href="#" data-ttgo="grades">📒 Gradebook</a><a href="#" data-ttgo="schedule">📅 Schedule</a><a href="#" data-ttpresent="">🎬 Present</a>${S.tmMe && !S.tmMe.tests_on ? "" : `<a href="#" data-ttgo="tests:live">📝 Tests</a>`}<a href="#" data-ttgo="corr">✏️ Test corrections</a></div>
+            <div class="row" style="gap:12px;flex-wrap:wrap"><a href="#" data-ttgo="grades">📒 Gradebook</a><a href="#" data-ttgo="schedule">📅 Schedule</a><a href="#" data-ttpresent="">🎬 Present</a>${S.tmMe && !S.tmMe.tests_on ? "" : `<a href="#" data-ttgo="tests:home">📝 Tests</a>`}<a href="#" data-ttgo="corr">✏️ Test corrections</a></div>
           </div></div>
       </div>
     </div>`}`;
@@ -1145,6 +1189,8 @@ function showAns(v, part) {
 function renderInsights() {
   const as = S.data.assignments; if (!as.length) { app.innerHTML = `<div class="card">No assignments yet.</div>`; return; }
   if (!S.insightA || !as.find(a => a.id === S.insightA)) S.insightA = (currentAssignment() || as[as.length - 1]).id;
+  const up = unitPicker(), unitAs = as.filter(x => x.unit === S.unit);
+  if (!unitAs.some(x => x.id === S.insightA) && unitAs.length) S.insightA = (unitAs.find(x => x.id === (currentAssignment() || {}).id) || unitAs[0]).id;
   const a = as.find(x => x.id === S.insightA), ids = new Set(activeStudents().map(s => s.id));
   const rows = a.parts.map(p => {
     const sts = S.data.states.filter(s => s.p === p.id && ids.has(s.s));
@@ -1160,9 +1206,10 @@ function renderInsights() {
   });
   const maxS = Math.max(0.0001, ...rows.map(r => r.struggle));
   app.innerHTML = `
-    <div class="row" style="justify-content:space-between"><div><h1>Question insights</h1>
+    ${up}${asgTiles(unitAs, a.id)}
+    <div class="row" style="justify-content:space-between"><div><h1>Question insights · ${esc(asgName(a))}</h1>
       <p class="sub">Which questions needed the most help? Click a question to see the most common wrong answers (your classes).</p></div>
-      <div class="row">${secPicker()}<select id="as">${as.map(x => `<option value="${x.id}" ${x.id===a.id?"selected":""}>${esc(x.title)}</option>`).join("")}</select>
+      <div class="row">${secPicker()}
       <button class="btn alt" id="rf">↻ Refresh</button></div></div>
     <div class="card scroll" style="padding:0"><table class="t">
       <tr><th>Question</th><th>CED topic</th><th class="c">Started</th><th class="c">Right first try<br><span style="text-transform:none;font-weight:500">no hints</span></th>
@@ -1181,7 +1228,8 @@ function renderInsights() {
         ${S.waPart === r.p.id ? `<tr class="wa"><td colspan="10" id="wa">Loading…</td></tr>` : ""}`).join("")}
     </table></div>
     <p class="mutedtxt">Struggle level combines hint use, repeated wrong tries, and running out of tries. It's relative to the other questions in this assignment. "Opened Study Hub" counts students who clicked the Study Hub link on that question (it appears after 2 wrong tries).</p>`;
-  document.getElementById("as").onchange = e => { S.insightA = e.target.value; S.waPart = null; renderInsights(); };
+  wireUnitPicker(() => { S.waPart = null; renderInsights(); });
+  app.querySelectorAll("[data-atile]").forEach(b => b.onclick = () => { S.insightA = b.dataset.atile; S.waPart = null; renderInsights(); });
   document.getElementById("rf").onclick = refresh;
   wireSecPicker(renderInsights);
   app.querySelectorAll("tr[data-p]").forEach(tr => tr.onclick = () => { S.waPart = S.waPart === tr.dataset.p ? null : tr.dataset.p; renderInsights(); });
@@ -1307,7 +1355,8 @@ function renderSchedule() {
   app.innerHTML = `
     <div class="row" style="justify-content:space-between"><div><h1>Homework schedule</h1>
       <p class="sub">One schedule for all your sections (${allSecs.map(SL).join(", ")}). Each assignment opens at <b>7:00 AM</b> on its open date and is due at <b>7:00 AM</b> on its due date. Late penalties start after the due date. Days are optional checkpoints with a suggested date (no penalty).</p></div>
-      <div class="row">${up}<button class="btn alt" id="rf">↻ Refresh</button></div></div>
+      <div class="row"><button class="btn alt" id="rf">↻ Refresh</button></div></div>
+    ${up}
 
     <div class="card scroll" style="padding:0"><table class="t sched">
       <tr><th>Assignment</th><th>Opens</th><th>Due 7 AM</th><th></th></tr>
@@ -1622,7 +1671,8 @@ function renderExport() {
   app.innerHTML = `
     <div class="row" style="justify-content:space-between"><div><h1>Export to Canvas</h1>
     <p class="sub">Scores are out of 100 and include every penalty. Unfinished questions count as 0, so export after the assignment closes (or whenever you want a snapshot).</p></div>
-    <div class="row">${secPicker()}${up}</div></div>
+    <div class="row">${secPicker()}</div></div>
+    ${up}
     <div class="card"><h2>1. Choose ${byGroup ? "grades" : "assignments"}</h2>
       ${byGroup ? `<p class="mutedtxt" style="margin-top:-6px">Each grade group exports as one score: the average of its lessons scheduled for the student's section. Lessons not in a group export on their own.</p>` : ""}
       ${as.map(a => `<label class="row" style="margin:6px 0"><input type="checkbox" class="ac" value="${a.key}" checked> ${esc(a.title)}${a.group ? ` <span class="mutedtxt">(${a.lessons.map(shortLabel).join(", ")})</span>` : ""}</label>`).join("")}
@@ -1718,9 +1768,10 @@ async function renderCorr() {
     <div class="row" style="justify-content:space-between"><div><h1>Test corrections</h1>
       <p class="sub">Students tap what they missed, get feedback, then need ${"70%"} on a reassessment (2 of 3 also passes) to earn ${CORR_PTS} points back.</p></div>
       <div class="row">${secPicker()}
-        <select id="ctest">${C.tests.map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</select>
         <div class="seg"><button data-cv="progress" class="${S.corrView === "progress" ? "on" : ""}">Progress</button><button data-cv="insights" class="${S.corrView === "insights" ? "on" : ""}">Class insights</button></div>
         <button class="btn alt" id="cref">↻ Refresh</button></div></div>
+    ${C.tests.length > 1 ? `<div class="ustrip" role="tablist" aria-label="Tests">${C.tests.map((t, i) => { const on = t.id === T.id, np = C.publish.filter(p => p.open).length;
+      return `<button class="utile ${on ? "on" : ""}" data-ctest="${esc(t.id)}" role="tab" aria-selected="${on}"><b>${esc(t.title)}${i === 0 ? `<span class="now">NEWEST</span>` : ""}</b><small>${on ? `Open for ${np} of ${C.publish.length} class${C.publish.length === 1 ? "" : "es"}` : "&nbsp;"}</small></button>`; }).join("")}</div>` : ""}
     <div class="card"><h2>Publish by section</h2>
       <p class="mutedtxt" style="margin-top:-6px">Students can't see these corrections until you publish them for their section. A section closes automatically when you publish the next test's corrections there.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
@@ -1738,7 +1789,7 @@ async function renderCorr() {
     <div id="cbody"></div>
     <details class="card" id="email"><summary><b>📧 Daily email</b> <span class="mutedtxt">· who finished each day, sent to your inbox</span></summary><div id="ebody" style="margin-top:10px">Loading…</div></details>`;
   wireSecPicker(renderCorr);
-  document.getElementById("ctest").onchange = async e => { S.corr = null; S.corrTest = e.target.value; await loadCorr(e.target.value).catch(x => alertBox(x.message)); renderCorr(); };
+  app.querySelectorAll("[data-ctest]").forEach(b => b.onclick = async () => { if (b.dataset.ctest === T.id) return; S.corr = null; S.corrTest = b.dataset.ctest; await loadCorr(b.dataset.ctest).catch(x => alertBox(x.message)); renderCorr(); });
   document.getElementById("cref").onclick = async () => { await loadCorr().catch(x => alertBox(x.message)); renderCorr(); };
   app.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => { S.corrView = b.dataset.cv; renderCorr(); });
   const pubAct = async (sec, on) => {
@@ -2035,8 +2086,9 @@ async function renderTests() {
   { try { S.tm = await rpc("tm_teacher_tests", { p_password: S.pw }); }
     catch (e) { app.innerHTML = `<h1>Tests</h1><div class="card"><b>Tests aren't set up yet.</b> <span class="mutedtxt">${esc(e.message)}</span></div>`; return; } }
   if (!S.tm.length) { app.innerHTML = `<h1>Tests</h1><div class="card mutedtxt">No tests yet.</div>`; return; }
+  if (!S.tmSub || (S.tmSub !== "home" && !S.tm.some(x => x.id === S.tmT))) S.tmSub = "home";
+  if (S.tmSub === "home") return tmHome();
   const t = S.tm.find(x => x.id === S.tmT) || S.tm[0]; S.tmT = t.id;
-  if (!S.tmSub) S.tmSub = "live";
   if (S.tmSub === "grade" && !t.frq) S.tmSub = "results";
   drawNav();
   if (!S.tmSec || (S.tmSec !== "all" && !t.windows.some(w => w.section === S.tmSec))) S.tmSec = (t.windows.find(w => w.is_open) || t.windows[0] || {}).section;
@@ -2052,6 +2104,33 @@ async function renderTests() {
   return ({ live: tmLive, results: tmResults, grade: tmGrade, questions: tmQuestions, settings: tmSettings })[S.tmSub](t);
 }
 const fmtN = x => (Math.round(Number(x) * 100) / 100).toString();
+// ---- Tests home: every test as a tile, grouped by what needs you (live now, grading, finished, not given yet)
+async function tmHome() {
+  drawNav();
+  let st = null; try { st = await rpc("tm_teacher_test_stats", { p_password: S.pw }); } catch (e) { st = null; }   // update 51 adds the extra numbers
+  if (S.tab !== "tests" || S.tmSub !== "home") return;
+  const by = new Map((st || []).map(x => [x.id, x]));
+  const sum = (t, k) => t.windows.reduce((p, w) => p + (+w[k] || 0), 0);
+  const info = t => { const x = by.get(t.id) || null, open = t.windows.filter(w => w.is_open), started = sum(t, "started"), sub = x ? +x.submitted : sum(t, "submitted");
+    const given = t.windows.filter(w => +w.submitted > 0), rel = given.filter(w => w.released).length;
+    const grp = open.length || (x && (+x.active + +x.paused) > 0) ? "now" : !started ? "new" : x && +x.pending > 0 ? "grade" : "done";
+    return { x, open, started, sub, given, rel, grp }; };
+  const day = iso => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: TZ }) : "";
+  const when = x => !x || !x.first_at ? "" : day(x.first_at) === day(x.last_at) ? "Given " + day(x.first_at) : `Given ${day(x.first_at)}–${day(x.last_at)}`;
+  const stat = (v, l) => `<div><b>${v}</b>${l}</div>`;
+  const tile = t => { const i = info(t), x = i.x;
+    const pill = i.grp === "now" ? ["🔴 Live now", "live"] : i.grp === "new" ? ["Not given yet", "closed"] : i.grp === "grade" ? [`✍️ ${x.pending} to grade`, "grade"]
+      : i.given.length && i.rel === i.given.length ? ["✓ Released", "done"] : ["Scores hidden", "soon"];
+    const meta = i.grp === "now" ? (i.open.length ? `Open for ${i.open.map(w => w.label).join(", ")} · ${t.minutes} min` : "Students still finishing") : i.grp === "new" ? `${t.questions} question${t.questions == 1 ? "" : "s"} · ${fmtN(t.possible)} point${t.possible == 1 ? "" : "s"} · ${t.minutes} min` : when(x) || `${i.started} started`;
+    const stats = i.grp === "now" ? (x ? stat(x.active, "taking it") + stat(x.paused, "locked out") + stat(x.submitted, "submitted") : stat(i.started - i.sub, "taking it") + stat(i.sub, "submitted"))
+      : i.grp === "new" ? "" : stat(i.sub, "submitted") + stat(x && x.avg != null ? r1(x.avg) + "%" : "—", "average") + stat(i.given.length ? `${i.rel} of ${i.given.length}` : "—", "released");
+    return `<button class="atile" data-tile="${esc(t.id)}" data-go="${i.grp === "now" || i.grp === "new" ? "live" : i.grp === "grade" ? "grade" : "results"}">
+      <div class="ah"><h3>${esc(t.title)}</h3><span class="tpill ${pill[1]}">${pill[0]}</span></div><div class="meta">${esc(meta)}</div>${stats ? `<div class="tstats">${stats}</div>` : ""}</button>`; };
+  const groups = [["now", "Happening now"], ["grade", "Needs grading"], ["done", "Finished"], ["new", "Not given yet"]];
+  app.innerHTML = `<h1>Tests</h1><p class="sub">Click a test to watch it live, see results, grade free response, or edit questions.</p>
+    ${groups.map(([g, l]) => { const ts = S.tm.filter(t => info(t).grp === g); return ts.length ? `<div class="sechead">${l}</div><div class="atiles tt">${ts.map(tile).join("")}</div>` : ""; }).join("")}`;
+  app.querySelectorAll("[data-tile]").forEach(b => b.onclick = () => { S.tmT = b.dataset.tile; S.tmRes = null; clearInterval(S.tmTimer); goTab("tests:" + b.dataset.go); });
+}
 async function tmReloadTests() { try { S.tm = await rpc("tm_teacher_tests", { p_password: S.pw }); } catch (e) { alertBox(e.message); } }
 async function tmWin(t, sec, action, value) {
   try { await rpc("tm_teacher_window", { p_password: S.pw, p_test: t.id, p_section: sec, p_action: action, p_value: value ?? null }); await tmReloadTests(); renderTests(); }
