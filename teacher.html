@@ -2306,8 +2306,26 @@ function frqNum(t) {
 }
 // Follow-through (e.g. a later part graded on the student's own part (a) table). q.answer.ft_src names the earlier part and its boxes;
 // C = { P0, P1, P2, ..., MU, SD, aWrong } built from that student's own answers. Returns null when the earlier part is blank.
+// Reads "ŷ = a + b·x" (any order, any variable name, (−0.2)x, 4.069(temp)...) from a student's equation. Returns { A, B } or null.
+function frqLine(t) {
+  let s = frqNorm(t).replace(/\n/g, " ");
+  if (s.includes("=")) s = s.slice(s.indexOf("=") + 1);
+  s = s.replace(/\s+/g, "").replace(/\(([+-]?\d*\.?\d+)\)/g, "$1").replace(/\+-/g, "-").replace(/-\+/g, "-").replace(/--/g, "+");
+  const terms = s.match(/[+-]?[^+-]+/g) || []; let A = 0, B = null, nc = 0;
+  for (const t of terms) {
+    const m = t.match(/^([+-]?)(\d*\.?\d+)?\*?(.*)$/); if (!m) return null;
+    const sign = m[1] === "-" ? -1 : 1, rest = m[3].replace(/[()*]/g, "");
+    if (/[a-zŷ]/.test(rest)) { if (B != null) return null; const c = m[2] != null ? +m[2] : 1; const after = rest.match(/\d*\.?\d+$/); B = sign * c * (after && !m[2] ? +after[0] : 1); }
+    else if (m[2] != null && !rest) { A += sign * +m[2]; nc++; } else return null;
+  }
+  return B == null || nc > 1 ? null : { A, B };
+}
 function frqFtCtx(q, all) {
   const f = (q.answer || {}).ft_src; if (!f || !all) return null;
+  if (f.type === "line") {   // the student's own regression equation from an earlier part
+    const L = frqLine((all[f.src] || {})[f.f]); if (!L) return null;
+    const k = f.key || []; return { A: L.A, B: L.B, aWrong: k.length === 2 && (Math.abs(L.A - k[0]) > (f.tolA || 0.06) || Math.abs(L.B - k[1]) > (f.tolB || 0.006)) };
+  }
   const S = all[f.src] || {}, P = {}, pairs = [];
   (f.ps || []).forEach((pid, i) => { const p = frqNum(S[pid]); if (p == null || isNaN(p)) return;
     const xr = frqNum(S[(f.xs || [])[i]]), x = xr == null || isNaN(xr) ? (f.dx || [])[i] : xr;
@@ -2319,7 +2337,7 @@ function frqFtCtx(q, all) {
   return Object.assign(P, { MU, SD, aWrong });
 }
 function frqFtVal(e, C) {
-  if (!C || !/^[\sP0-9.+\-*/()MUSD]+$/.test(e)) return null;
+  if (!C || !/^[\sP0-9.+\-*/()MUSDAB]+$/.test(e)) return null;
   try { const names = Object.keys(C).filter(k => k !== "aWrong"); const v = Function(...names, `"use strict";return (${e});`)(...names.map(k => C[k])); return isFinite(v) ? v : null; } catch (x) { return null; }
 }
 function frqEval(n, A, C) {
@@ -2332,6 +2350,20 @@ function frqEval(n, A, C) {
     const ev = []; for (const f of keys(n.ft.in)) { const tx = frqNorm(A[f]); if (!tx) continue;
       for (const m of tx.matchAll(/-?\d*\.?\d+/g)) if (near(+m[0])) { ev.push({ f, s: m.index, e: m.index + m[0].length }); break; } if (ev.length) break; }
     return { ok: ev.length > 0, sure: false, ev, ft: ev.length > 0 };
+  }
+  if (n.ftre) {   // follow-through on wording that depends on the sign of the student's own value (e.g. "fewer" vs "more" for their residual)
+    const t = frqFtVal(n.ftre.e, C); if (t == null || !t) return { ok: false, sure: true, ev: [] };
+    const re = t < 0 ? n.ftre.neg : n.ftre.pos, ev = [];
+    for (const f of keys(n.ftre.f)) { const tx = frqNorm(A[f]); const m = tx && tx.match(new RegExp(re, "i")); if (m) { ev.push({ f, s: m.index, e: m.index + m[0].length }); break; } }
+    return { ok: ev.length > 0, sure: false, ev, ft: ev.length > 0 };
+  }
+  if (n.ftcut) {   // follow-through on a cutoff the student worked out (e.g. their own outlier fence): the boxes they checked
+    const c = n.ftcut, picked = String(A[c.f] || "").split(",").map(x => x.trim()).filter(x => x && !/^none/i.test(x)).map(Number).sort((a, b) => a - b).join("|");
+    if (!String(A[c.f] || "").trim()) return { ok: false, sure: true, ev: [] };
+    for (const f of keys(c.in)) { const tx = frqNorm(A[f]); if (!tx) continue;
+      for (const m of tx.matchAll(/-?\d*\.?\d+/g)) { const F = +m[0]; if (!(F > c.gt) || c.vals.includes(F)) continue;
+        if (c.vals.filter(v => v > F).join("|") === picked) return { ok: true, sure: false, ev: [{ f, s: m.index, e: m.index + m[0].length }], ft: true }; } }
+    return { ok: false, sure: false, ev: [] };
   }
   if (n.num) { const v = A[n.num.f]; if (v == null || !String(v).trim()) return { ok: false, sure: true, ev: [] };
     return { ok: inR(frqNum(v), n.num), sure: true, ev: [] }; }
@@ -2361,7 +2393,7 @@ function frqFp(q, A, all) {
   }
   if (!Object.values(out).some(Boolean)) return "";
   const C = frqFtCtx(q, all);   // follow-through parts: "the same answer" also means the same earlier table
-  if (C && C.aWrong) out["~ft"] = (((q.answer || {}).ft_src || {}).dx || []).map(x => +(+C["P" + x]).toFixed(4)).join("|");
+  if (C && C.aWrong) out["~ft"] = C.B != null ? C.A + "|" + C.B : (((q.answer || {}).ft_src || {}).dx || []).map(x => +(+C["P" + x]).toFixed(4)).join("|");
   return JSON.stringify(out);
 }
 function frqRule(q, A, all) { const fp = (q.rules || []).length ? frqFp(q, A, all) : ""; return fp ? q.rules.find(r => r.fp === fp) || null : null; }
@@ -2373,7 +2405,7 @@ function frqSuggest(q, A, all) {
     return { els, pts: +rule.pts, allSure: true, blank: false, rule };
   }
   const C = frqFtCtx(q, all);
-  const els = ((q.answer || {}).elements || []).map(e => { const r = frqEval(e.check || {}, A, C), ft = r.ok && r.ft && C && C.aWrong;
+  const els = ((q.answer || {}).elements || []).map(e => { const r = frqEval(e.check || {}, A, C), ft = r.ok && r.ft && (!C || C.aWrong);
     return Object.assign({}, e, r, { st: r.ok ? (ft ? (r.sure ? "ft" : "ftf") : r.sure ? "auto" : "found") : (r.sure ? "miss" : "nf") }); });
   return { els, pts: els.reduce((p, e) => p + (e.ok ? +e.pts : 0), 0), allSure: els.every(e => e.sure), blank: !Object.keys(A).length };
 }
@@ -2476,7 +2508,7 @@ function tmGradeDraw(t) {
     }).join("");
   };
   const why = { auto: "✓ auto-checked", found: "✓? found it — glance at the highlight", miss: "✗ answer box doesn't match", nf: "? didn't find it — read the work", rule: "👥 same score as everyone with this answer",
-    ft: "↪ follow-through: right for this student's own part (a) table", ftf: "↪? follow-through: found it using their part (a) table — glance at the highlight" };
+    ft: "↪ follow-through: right for this student's own earlier answer", ftf: "↪? follow-through: found it using their earlier answer — glance at the highlight" };
   const card = (a, lab = S.tmGq, byStu = false) => {
     const q = qOf(a, lab), sg = sugOf(a, lab), g = a.grades[q.id], mv = frqs.filter(x => x.label === lab).length > 1;
     const on = e => g ? +(g.elements || {})[e.id] > 0 : e.ok;
