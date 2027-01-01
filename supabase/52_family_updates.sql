@@ -102,6 +102,7 @@ language plpgsql security definer set search_path = public as $$
 declare t int; r jsonb; sid int; ems text[]; n int := 0;
 begin
   t := aps_teacher_check(p_password);
+  if jsonb_typeof(p_rows) = 'string' then p_rows := (p_rows #>> '{}')::jsonb; end if;   -- rows sent as a JSON string
   for r in select * from jsonb_array_elements(coalesce(p_rows, '[]')) loop
     sid := (r->>'id')::int;
     if not exists (select 1 from aps_students st join aps_sections se on se.id = st.section where st.id = sid and se.teacher_id = t) then
@@ -127,6 +128,7 @@ language plpgsql security definer set search_path = public as $$
 declare t int; n int;
 begin
   t := aps_teacher_check(p_password);
+  if jsonb_typeof(p_rows) = 'string' then p_rows := (p_rows #>> '{}')::jsonb; end if;
   insert into aps_family_updates(student_id, kind, how)
     select (r->>'id')::int, r->>'kind', coalesce(r->>'how', 'outlook') from jsonb_array_elements(coalesce(p_rows, '[]')) r
      where exists (select 1 from aps_students st join aps_sections se on se.id = st.section where st.id = (r->>'id')::int and se.teacher_id = t)

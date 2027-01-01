@@ -1312,7 +1312,7 @@ async function renderFamily() {
     if (app === "web") return "https://outlook.office.com/mail/deeplink/compose?" + [["to", to.join(";")], ["subject", m.subject], ["body", m.body]].filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
     return "mailto:" + to.map(encodeURIComponent).join(";") + "?" + [["subject", m.subject], ["body", m.body]].map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   };
-  const log = async (items, how) => { if (!rows) return; try { await rpc("aps_t_family_sent", { p_password: S.pw, p_rows: JSON.stringify(items.map(r => ({ id: r.x.id, kind: r.m.kind, how }))) });
+  const log = async (items, how) => { if (!rows) return; try { await rpc("aps_t_family_sent", { p_password: S.pw, p_rows: items.map(r => ({ id: r.x.id, kind: r.m.kind, how })) });
     const at = new Date().toISOString(); items.forEach(r => { const e = by.get(r.x.id); if (e) { e.last_at = at; e.last_kind = r.m.kind; } }); } catch (e) { alertBox(e.message); } };
   // open one draft in Outlook (the desktop app cuts off long links, so the body goes to the clipboard instead)
   const openOne = async (r, toMe) => {
@@ -1367,7 +1367,7 @@ async function renderFamily() {
     app.querySelectorAll("[data-fsec]").forEach(b => b.onclick = () => { S.sec = b.dataset.fsec; ss.set("aps_tsec", S.sec); draw(); });
     document.getElementById("fto").onchange = e => { cfg.to = e.target.value; famSaveCfg(); draw(); };
     app.querySelectorAll("[data-fpr]").forEach(sel => sel.onchange = async () => { const id = +sel.dataset.fpr;
-      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify([{ id, pronouns: sel.value }]) }); const e = by.get(id); if (e) e.pronouns = sel.value; else by.set(id, { id, emails: [], pronouns: sel.value }); draw(); }
+      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: [{ id, pronouns: sel.value }] }); const e = by.get(id); if (e) e.pronouns = sel.value; else by.set(id, { id, emails: [], pronouns: sel.value }); draw(); }
       catch (e) { alertBox(e.message); } });
     app.querySelectorAll("[data-who]").forEach(b => b.onclick = () => { cfg.who = b.dataset.who; famSaveCfg(); draw(); });
     app.querySelectorAll("[data-fapp]").forEach(b => b.onclick = () => { cfg.app = b.dataset.fapp; famSaveCfg(); draw(); });
@@ -1378,7 +1378,7 @@ async function renderFamily() {
     app.querySelectorAll("[data-fem]").forEach(inp => inp.onchange = async () => {
       const id = +inp.dataset.fem, ems = inp.value.split(/[;,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
       const bad = ems.filter(e => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)); if (bad.length) return alertBox(`"${bad[0]}" doesn't look like an email address.`);
-      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify([{ id, emails: ems }]) }); const e = by.get(id); if (e) e.emails = [...new Set(ems)]; else by.set(id, { id, emails: ems });
+      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: [{ id, emails: ems }] }); const e = by.get(id); if (e) e.emails = [...new Set(ems)]; else by.set(id, { id, emails: ems });
         alertBox("Saved.", true); draw(); } catch (e) { alertBox(e.message); } });
     app.querySelectorAll("[data-fpv]").forEach(b => b.onclick = () => famPreview(L, +b.dataset.fpv, openOne, emailsOf));
     app.querySelectorAll("[data-fopen]").forEach(b => b.onclick = () => openOne(L.find(r => r.x.id === +b.dataset.fopen)));
@@ -1516,7 +1516,7 @@ function famPaste(all, by, redraw) {
         if (f.ems.length) o.emails = [...new Set([...(o.emails || (S.famReplace ? [] : ((by.get(f.sid) || {}).emails || []))), ...f.ems])];
         if (f.pron) o.pronouns = f.pron; m.set(f.sid, o); }
       const rowsOut = [...m.values()];
-      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: JSON.stringify(rowsOut) });
+      try { await rpc("aps_t_family_save", { p_password: S.pw, p_rows: rowsOut });
         rowsOut.forEach(r => { const e = by.get(r.id) || { id: r.id, emails: [] }; if (r.emails) e.emails = r.emails; if (r.pronouns) e.pronouns = r.pronouns; by.set(r.id, e); });
         ov.remove(); alertBox(`Saved for ${rowsOut.length} student${rowsOut.length === 1 ? "" : "s"}.`, true); redraw(); }
       catch (e) { ov.querySelector("#fpmsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
