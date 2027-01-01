@@ -2244,6 +2244,9 @@ async function tmResults(t) {
   const fGot = a => frqs.filter(q => !q.removed && (a.qids || []).includes(q.id));
   const fConf = a => fGot(a).reduce((p, q) => p + (a.grades[q.id] ? +a.grades[q.id].points : 0), 0);
   const fEst = a => fGot(a).reduce((p, q) => p + (a.grades[q.id] ? +a.grades[q.id].points : frqSuggest(q, a.answers[q.id], a.answers).pts), 0);
+  const mcMax = a => mcOf(a).reduce((p, q) => p + +q.points, 0), fMax = a => fGot(a).reduce((p, q) => p + +q.points, 0);
+  const eqSec = t.equal_sections !== false && hasF && qs.some(q => q.kind !== "frq" && !q.removed);   // update 50: each section counts 50%
+  const wScore = (a, fr) => { const m = mcMax(a), f = fMax(a); return eqSec && m > 0 && f > 0 ? Math.round((m + f) * (0.5 * mcPts(a) / m + 0.5 * fr / f) * 100) / 100 : mcPts(a) + fr; };
   const pendSec = sec => d.attempts.filter(a => a.status === "submitted" && !a.is_test && a.section === sec).reduce((p, a) => p + (a.pending || 0), 0);
   body.innerHTML = `
     <div class="card"><h2 style="margin-top:0">Release scores</h2>
@@ -2256,7 +2259,7 @@ async function tmResults(t) {
     <div class="card rtools"><div class="rrow" style="margin-top:0"><span class="rlab">Class</span><div class="chips">
       <button class="chip ${S.tmRsec === "all" ? "on" : ""}" data-rsec="all">All</button>
       ${t.windows.map(w => `<button class="chip ${S.tmRsec === w.section ? "on" : ""}" data-rsec="${esc(w.section)}">${esc(w.label)}</button>`).join("")}</div>
-      <span style="margin-left:auto"><b>${subs.length}</b> submitted${avg != null ? ` · average <b>${r1(avg)}%</b>` : ""}</span>
+      <span style="margin-left:auto"><b>${subs.length}</b> submitted${avg != null ? ` · average <b>${r1(avg)}%</b>` : ""}${eqSec ? ` <span class="mutedtxt" title="Score = total points × (½ × multiple-choice % + ½ × free-response %)">· MC and FRQ count 50% each</span>` : ""}</span>
       <button class="btn alt sm" id="tmcsv" ${subs.length ? "" : "disabled"}>⬇ Scores for Canvas (CSV)</button></div></div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0;margin:0">Questions</h2>
       <p class="mutedtxt" style="padding:0 16px">Green is the key. Click a different letter to change the key; every score updates right away.</p>
@@ -2273,7 +2276,7 @@ async function tmResults(t) {
       </tbody></table></div></div>
     <div class="card" style="padding:0"><h2 style="padding:14px 16px 0;margin:0">Scores</h2><div style="overflow:auto"><table class="t">
       <thead><tr><th>Student</th><th>Sec</th><th>Score</th><th>%</th>${hasF ? "<th>Multiple choice</th><th>Free response</th>" : ""}<th>Submitted</th><th>Left full screen</th></tr></thead><tbody>
-      ${subs.map(a => `<tr><td><b>${esc(a.last)}</b>, ${esc(a.first)}</td><td><span class="tag sec">${esc(SL(a.section))}</span></td><td><b>${fmtN(a.score)}</b> / ${fmtN(a.possible)}${a.pending ? ` <div class="mutedtxt" style="font-size:.75rem" title="Includes suggested points for parts you haven't graded">est. ${fmtN(mcPts(a) + fEst(a))}</div>` : ""}</td>
+      ${subs.map(a => `<tr><td><b>${esc(a.last)}</b>, ${esc(a.first)}</td><td><span class="tag sec">${esc(SL(a.section))}</span></td><td><b>${fmtN(a.score)}</b> / ${fmtN(a.possible)}${a.pending ? ` <div class="mutedtxt" style="font-size:.75rem" title="Includes suggested points for parts you haven't graded">est. ${fmtN(wScore(a, fEst(a)))}</div>` : ""}</td>
         <td>${r1(100 * a.score / a.possible)}%</td>
         ${hasF ? `<td>${fmtN(mcPts(a))} / ${fmtN(mcOf(a).reduce((p, q) => p + +q.points, 0))}</td><td>${fmtN(fConf(a))} / ${fmtN(fGot(a).reduce((p, q) => p + +q.points, 0))}${a.pending ? ` <span class="tmst ns" style="background:#FFF1E6;color:#B34A00">${a.pending} to grade</span>` : " ✓"}</td>` : ""}<td>${fmtDT(a.submitted_at)}${a.auto ? " <span class='mutedtxt'>(auto)</span>" : ""}</td><td>${a.pauses ? "⚠️ " + a.pauses + "×" : ""}</td></tr>`).join("")
         || `<tr><td colspan="8" class="mutedtxt" style="padding:16px">No submitted tests yet.</td></tr>`}</tbody></table></div></div>`;
