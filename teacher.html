@@ -399,8 +399,8 @@ function drawNav() {
   const t = S.tab === "tests" && S.tm && S.tm.length ? (S.tm.find(x => x.id === S.tmT) || S.tm[0]) : null;
   const hasFrq = !S.tm || S.tm.some(x => x.frq);     // until tests load, show it
   nav.innerHTML = `<div class="navtop">${navList().map(n => `<button data-ns="${n.k}" class="${n.k === cur.k ? "on" : ""}">${n.l}${n.k === "today" && S.cd && cdPending().length ? ` <span class="nbadge" title="Test corrections finished and not checked off yet">${cdPending().length}</span>` : ""}</button>`).join("")}</div>
-    <div class="navsub">${cur.k === "tests" && S.tm && S.tm.length > 1 && S.tab === "tests" ? `<select id="tmpick" aria-label="Which test">${S.tm.map(x => `<option value="${esc(x.id)}" ${t && x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
-      ${cur.tabs.filter(([k]) => k !== "tests:grade" || (t ? t.frq : hasFrq)).map(([k, l]) => k === "|" ? `<span class="nsep"></span>` : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    ${cur.tabs.length < 2 ? "" : `<div class="navsub">${cur.k === "tests" && S.tm && S.tm.length > 1 && S.tab === "tests" ? `<select id="tmpick" aria-label="Which test">${S.tm.map(x => `<option value="${esc(x.id)}" ${t && x.id === t.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>` : ""}
+      ${cur.tabs.filter(([k]) => k !== "tests:grade" || (t ? t.frq : hasFrq)).map(([k, l]) => k === "|" ? `<span class="nsep"></span>` : `<button data-t="${k}" class="${k === key ? "on" : ""}">${l}</button>`).join("")}</div>`}`;
   nav.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { const n = navList().find(x => x.k === b.dataset.ns); if (n.k !== cur.k) goTab(n.tabs.some(([k]) => k === S.lastTab[n.k]) ? S.lastTab[n.k] : n.tabs[0][0]); });
   nav.querySelectorAll("[data-t]").forEach(b => b.onclick = () => goTab(b.dataset.t));
   const pk = document.getElementById("tmpick"); if (pk) pk.onchange = () => { S.tmT = pk.value; S.tmRes = null; clearInterval(S.tmTimer); renderTests(); };
