@@ -197,19 +197,19 @@
     <li><b class="ui">+</b> → <b class="ui">Add an action</b> → search <code>condition</code> → <b class="ui">Condition</b> (Control). Fill in two rows (keep <b>AND</b>):
       <table>
         <tr><th>Left box (click it, then fx, paste)</th><th>Middle</th><th>Right box (type)</th></tr>
-        <tr><td><code id="p1">split(triggerOutputs()?['body/subject'], '|')[1]</code> <button class="copy" style="float:none" onclick="cp('p1',this)">Copy</button></td><td>is equal to</td><td>your secret code</td></tr>
-        <tr><td><code id="p2">toLower(split(triggerOutputs()?['body/subject'], '|')[2])</code> <button class="copy" style="float:none" onclick="cp('p2',this)">Copy</button></td><td>ends with</td><td><code>@student.cms.k12.nc.us</code></td></tr>
+        <tr><td><code id="p1">first(skip(split(triggerOutputs()?['body/subject'], '|'), 1))</code> <button class="copy" style="float:none" onclick="cp('p1',this)">Copy</button></td><td>is equal to</td><td>your secret code</td></tr>
+        <tr><td><code id="p2">toLower(first(skip(split(triggerOutputs()?['body/subject'], '|'), 2)))</code> <button class="copy" style="float:none" onclick="cp('p2',this)">Copy</button></td><td>ends with</td><td><code>student.cms.k12.nc.us</code> (no @: a box that starts with @ counts as a formula)</td></tr>
       </table>
-      <div class="tip">Only the <b>left</b> boxes use <b>fx</b>. Type the right boxes straight in, with no fx. A code or <code>@student…</code> put in through fx is what causes "contains invalid expression(s)".
-        If it still complains, delete both rows and use this single row instead: left box (fx) <code id="p5">and(equals(split(triggerOutputs()?['body/subject'], '|')[1], 'YOURCODE'), endsWith(toLower(split(triggerOutputs()?['body/subject'], '|')[2]), '@student.cms.k12.nc.us'))</code> <button class="copy" style="float:none" onclick="cp('p5',this)">Copy</button>, with <code>YOURCODE</code> changed to your secret code before you click Add · middle <b>is equal to</b> · right box: click fx, type <code>true</code>, Add.</div></li>
+      <div class="tip">Only the <b>left</b> boxes use <b>fx</b>. Type the right boxes straight in, with no fx. Anything typed in a right box that starts with <code>@</code> also causes "contains invalid expression(s)", which is why the domain is written without it.
+        If it still complains, delete both rows and use this single row instead: left box (fx) <code id="p5">and(equals(first(skip(split(triggerOutputs()?['body/subject'], '|'), 1)), 'YOURCODE'), endsWith(toLower(first(skip(split(triggerOutputs()?['body/subject'], '|'), 2))), 'student.cms.k12.nc.us'))</code> <button class="copy" style="float:none" onclick="cp('p5',this)">Copy</button>, with <code>YOURCODE</code> changed to your secret code before you click Add · middle <b>is equal to</b> · right box: click fx, type <code>true</code>, Add.</div></li>
     <li>In the <b>True</b> box: <b class="ui">+</b> → <b class="ui">Send an email (V2)</b>. Fill each box with fx and paste:
       <table>
         <tr><th style="width:18%">Box</th><th>Paste this expression</th></tr>
-        <tr><td><b>To</b></td><td><code id="p3">split(triggerOutputs()?['body/subject'], '|')[2]</code> <button class="copy" style="float:none" onclick="cp('p3',this)">Copy</button></td></tr>
+        <tr><td><b>To</b></td><td><code id="p3">first(skip(split(triggerOutputs()?['body/subject'], '|'), 2))</code> <button class="copy" style="float:none" onclick="cp('p3',this)">Copy</button></td></tr>
         <tr><td><b>Subject</b></td><td>type <code>Your AP Stats PIN</code> (no fx needed)</td></tr>
-        <tr><td><b>Body</b></td><td><code id="p4">concat('Hi ', split(triggerOutputs()?['body/subject'], '|')[4], ',&lt;br&gt;&lt;br&gt;Your PIN for the AP Stats website is &lt;b&gt;', split(triggerOutputs()?['body/subject'], '|')[3], '&lt;/b&gt;.&lt;br&gt;&lt;br&gt;If you did not ask for your PIN, tell me in class.&lt;br&gt;&lt;br&gt;Mr. Crouch')</code> <button class="copy" style="float:none" onclick="cp('p4',this)">Copy</button></td></tr>
+        <tr><td><b>Body</b></td><td><code id="p4">concat('Hi ', first(skip(split(triggerOutputs()?['body/subject'], '|'), 4)), ',&lt;br&gt;&lt;br&gt;Your PIN for the AP Stats website is &lt;b&gt;', first(skip(split(triggerOutputs()?['body/subject'], '|'), 3)), '&lt;/b&gt;.&lt;br&gt;&lt;br&gt;If you did not ask for your PIN, tell me in class.&lt;br&gt;&lt;br&gt;Mr. Crouch')</code> <button class="copy" style="float:none" onclick="cp('p4',this)">Copy</button></td></tr>
       </table></li>
-    <li>Still in <b>True</b>, under the email: <b class="ui">+</b> → <b class="ui">Move email (V2)</b> (Office 365 Outlook). <b>Message Id</b>: ⚡ → under the trigger pick <b class="ui">Message Id</b>. <b>Folder</b>: <code>PIN requests</code>.</li>
+    <li>Still in <b>True</b>, under the email: <b class="ui">+</b> → <b class="ui">Move email (V2)</b> (Office 365 Outlook). <b>Message Id</b>: ⚡ → under the trigger pick <b class="ui">Message Id</b> (or fx: <code>triggerOutputs()?['body/id']</code>). <b>Folder</b>: <code>PIN requests</code>.</li>
     <li>Leave <b>False</b> empty. <b class="ui">Save</b>.</li>
   </ol>
   <h3>Test it</h3>
