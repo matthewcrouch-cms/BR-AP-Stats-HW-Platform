@@ -60,6 +60,17 @@
   .sk-bar i{display:block;height:100%;background:var(--orange);border-radius:99px}
   .sk-go{grid-column:2;grid-row:1/3;white-space:nowrap;text-decoration:none;font-weight:700;font-size:.9rem;color:var(--blue-dk);border:1.5px solid var(--blue);border-radius:10px;padding:7px 12px}
   .sk-go:hover{background:var(--blue-lt)}
+  .sk-acts{grid-column:2;grid-row:1/3;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .sk-acts .sk-go{grid-column:auto;grid-row:auto}
+  .sk-go.pset{background:var(--blue);color:#fff;cursor:pointer;font:inherit;font-weight:700;font-size:.9rem}
+  .sk-go.pset:hover{background:var(--blue-dk)}
+  .sk-all{margin:10px 0 0;background:var(--orange);color:#fff;border:0;border-radius:10px;padding:9px 16px;font-weight:700;font-size:.95rem;cursor:pointer}
+  .pr-head{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:14px;padding:12px 16px;margin:0 0 16px}
+  .pr-head h1{margin:0 0 4px;font-size:1.25rem}
+  .pr-head p{margin:0;color:var(--muted);font-size:.92rem}
+  .pr-sk{display:inline-block;background:var(--blue-lt);color:var(--blue-dk);border-radius:999px;padding:2px 10px;margin:6px 6px 0 0;font-size:.85rem;font-weight:600}
+  .pr-done{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:16px 0;text-align:center}
+  .showans{background:#fff;border:1.5px solid var(--line);color:var(--muted);border-radius:10px;padding:7px 14px;font-weight:700}
   .sk-more{background:none;border:0;color:var(--blue-dk);font-weight:700;padding:8px 0 0}
   .sk-up{font-size:.88rem;color:var(--good);margin-top:8px}
   @media (max-width:560px){ .sk-row{grid-template-columns:1fr} .sk-go{grid-column:1;grid-row:auto;justify-self:start} }
@@ -527,6 +538,7 @@ function acard(a) {
 }
 
 async function showList() {
+  state.practice = null;
   app.innerHTML = `<div class="center">Loading your homework…</div>`;
   let d;
   try { d = await rpc("aps_my_assignments", { p_token: state.token }); }
@@ -571,17 +583,23 @@ async function skillsCard() {
   const todo = d.skills.filter(k => k.status === "practice"), up = d.skills.filter(k => k.status === "improved");
   const row = k => `<div class="sk-row"><div><b>${esc(k.label)}</b><span class="sk-topic" title="AP Statistics course topic">${esc(k.topic)}</span></div>
       <div class="sk-meta"><span class="sk-bar" aria-hidden="true"><i style="width:${Math.max(4, k.pct)}%"></i></span><span>${k.pct}% right · ${esc((k.sources || []).join(", "))}</span></div>
-      ${k.hub ? `<a class="sk-go" href="${esc(k.hub)}" target="_blank" rel="noopener">Practice →</a>` : ""}</div>`;
+      <div class="sk-acts">${state.practiceOn ? `<button class="sk-go pset" data-pset="${esc(k.id)}">Practice set</button>` : ""}${k.hub ? `<a class="sk-go" href="${esc(k.hub)}" target="_blank" rel="noopener">${state.practiceOn ? "Study hub ↗" : "Practice →"}</a>` : ""}</div></div>`;
   const draw = all => {
     el.innerHTML = `<div class="skills">${d.sample ? `<div class="banner" style="margin-bottom:10px">Teacher preview: sample skills. Each student sees their own.</div>` : ""}
       <h2>🎯 Skills to practice</h2>
       ${todo.length ? `<p class="sk-sub">From your unit tests: the skills you got less than 70% right. Each link opens that topic in the study hub.</p>
         ${(all ? todo : todo.slice(0, 4)).map(row).join("")}
-        ${todo.length > 4 ? `<button class="sk-more" id="skmore">${all ? "Show fewer" : `Show all ${todo.length} skills`}</button>` : ""}`
+        ${todo.length > 4 ? `<button class="sk-more" id="skmore">${all ? "Show fewer" : `Show all ${todo.length} skills`}</button>` : ""}
+        ${state.practiceOn ? `<div><button class="sk-all" data-pset="">🎯 Practice my weakest skills</button></div>` : ""}`
       : `<p class="sk-sub" style="margin-bottom:0">Nice work: you're at 70% or better on every skill from your unit tests so far.</p>`}
       ${up.length ? `<div class="sk-up">✓ Back on track since your test: ${up.map(k => esc(k.label.split(/[:(]/)[0].trim())).join(", ")}</div>` : ""}</div>`;
     const m = document.getElementById("skmore"); if (m) m.onclick = () => draw(!all);
+    el.querySelectorAll("[data-pset]").forEach(b => b.onclick = () => showPractice(b.dataset.pset || null));
   };
+  // Practice sets need 55_practice_sets.sql: check once whether it's there before showing the buttons
+  if (state.practiceOn === undefined && todo.length) {
+    try { await rpc("aps_practice_set", { p_token: state.token, p_skill: "__none__" }); state.practiceOn = true; } catch (e) { state.practiceOn = false; }
+  }
   draw(false);
 }
 
@@ -866,6 +884,7 @@ async function showParent(key) {
 
 // ---------------- ASSIGNMENT ----------------
 async function showAssignment(id) {
+  state.practice = null;
   setSub("Homework");
   app.innerHTML = `<div class="center">Loading…</div>`;
   const annP = annLoad(id);
@@ -1003,6 +1022,7 @@ const hintCost = (p, tier) => tier ? p.hint_costs[tier - 1] : 0;
 const maxPct = (p, tier = p.hint_tier) => Math.max(50, 100 - hintCost(p, tier) - 5 * p.wrong);
 
 function renderPart(p) {
+  if (state.practice) return renderPracticePart(p);
   const A = ownerOf(p.id);
   const locked = p.done || A.status === "closed";
   const left = p.max_attempts - p.wrong;
@@ -1157,7 +1177,7 @@ function rerenderPart(pid) {
   const el = app.querySelector(`[data-part="${pid}"]`);
   const tmp = document.createElement("div"); tmp.innerHTML = renderPart(findPart(pid));
   el.replaceWith(tmp.firstElementChild);
-  document.getElementById("total").innerHTML = `${fmt(state.assignment.score)}<small>of 100</small>`;
+  const tot = document.getElementById("total"); if (tot) tot.innerHTML = `${fmt(state.assignment.score)}<small>of 100</small>`;
   const pt = document.getElementById("ptotal"); if (pt && state.pair) pt.innerHTML = `${fmt(state.pair.score)}<small>Midterm</small>`;
   updateDays();
   wire();
@@ -1180,6 +1200,7 @@ async function annLoad(aid) {
 }
 function annSave() {
   ANN.data.t = Date.now(); setTimeout(annSyncClear, 0);
+  if (state.practice) return;   // cross-outs in a practice set only last while it's open
   try { localStorage.setItem(annKey(ANN.aid), JSON.stringify(ANN.data)); } catch (e) {}
   clearTimeout(ANN.timer);
   const aid = ANN.aid, data = JSON.parse(JSON.stringify(ANN.data));
@@ -1425,6 +1446,7 @@ function wire() {
 }
 
 async function check(pid) {
+  if (state.practice) return practiceCheck(pid);
   const p = findPart(pid); const el = app.querySelector(`[data-part="${pid}"]`);
   const ans = collect(p, el); state.pending[pid] = ans;
   const btn = el.querySelector(".check"); if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
@@ -1442,6 +1464,7 @@ async function check(pid) {
 }
 
 async function takeHint(pid) {
+  if (state.practice) { const p = findPart(pid); p.shown = Math.min((p.shown || 0) + 1, p.hints.length); state.pending[pid] = collect(p, app.querySelector(`[data-part="${pid}"]`)); return rerenderPart(pid); }
   const el = app.querySelector(`[data-part="${pid}"]`);
   const keep = collect(findPart(pid), el); state.pending[pid] = keep;
   try {
@@ -1454,6 +1477,91 @@ async function takeHint(pid) {
   state.confirm = null;
   rerenderPart(pid);
 }
+
+// ---------------- PRACTICE SETS ----------------
+// A short set of homework problems on the student's weakest skills (from closed or finished homework only).
+// Checked on the server (aps_practice_check); nothing here changes a grade. Hints are free, and "Show answer" is always there.
+async function showPractice(skill) {
+  setSub("Practice");
+  app.innerHTML = `<div class="center">Building your practice set…</div>`;
+  window.scrollTo(0, 0);
+  let d;
+  try { d = await rpc("aps_practice_set", { p_token: state.token, p_skill: skill }); }
+  catch (e) { if (e.message !== "__handled") app.innerHTML = `<div class="err">${esc(e.message)}</div><button class="back" onclick="goPage('home')">← Home</button>`; return; }
+  d.problems.forEach(pr => pr.parts.forEach(p => { p.shown = 0; p.tries = 0; p.hint_tier = 0; p.hint_count = p.hints.length; p.hint_costs = []; p.max_attempts = 99; p.wrong = 0; }));
+  state.practice = { skill, skills: d.skills };
+  state.assignment = { id: null, problems: d.problems, status: "open", score: 0 };
+  state.pair = null; state.pending = {}; state.confirm = null; state.feedback = {}; state.pick = {};
+  ANN.aid = null; ANN.data = { hl: {}, el: {} };
+  renderPractice();
+}
+function renderPractice() {
+  const P = state.practice, probs = state.assignment.problems;
+  const all = probs.flatMap(pr => pr.parts), done = all.filter(p => p.done).length, right = all.filter(p => p.done && p.correct && !p.revealed).length;
+  const none = !probs.length;
+  app.innerHTML = `
+    <div class="topbar"><button class="back" id="back">← Home</button>
+      <div class="t"><b>🎯 Skill practice</b><small>Just for practice · doesn't change any grade</small></div></div>
+    <div class="pr-head"><h1>${P.skills.length === 1 ? esc(P.skills[0].label) : "Your practice set"}</h1>
+      <p>${none ? "" : "Problems from earlier homework on the skills below. Hints are free, you can try as many times as you like, and you can show the answer any time."}</p>
+      ${P.skills.map(k => `<span class="pr-sk">${esc(k.topic)} · ${esc(k.label.split(/[:(]/)[0].trim())}</span>`).join("")}</div>
+    ${none ? `<div class="pr-done">${P.skills.length ? "There's no finished homework on these skills yet to practice from. Try the study hub link on your Home page." : "Nothing to practice right now. You're at 70% or better on every skill so far."}</div>`
+      : probs.map(renderProblem).join("") + `<div class="pr-done" id="prdone"></div>`}`;
+  document.getElementById("back").onclick = () => goPage("home");
+  practiceTally();
+  wire();
+}
+function practiceTally() {
+  const el = document.getElementById("prdone"); if (!el) return;
+  const all = state.assignment.problems.flatMap(pr => pr.parts), done = all.filter(p => p.done).length;
+  const first = all.filter(p => p.done && p.correct && p.tries === 1).length;
+  el.innerHTML = done < all.length ? `<b>${done} of ${all.length}</b> questions done`
+    : `<b>Set finished!</b> ${first} of ${all.length} right on the first try.<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button class="sk-all" style="margin:0" id="pragain">New set</button><button class="back" style="margin:0" id="prhome">← Home</button></div>`;
+  const a = document.getElementById("pragain"); if (a) a.onclick = () => showPractice(state.practice.skill);
+  const h = document.getElementById("prhome"); if (h) h.onclick = () => goPage("home");
+}
+function renderPracticePart(p) {
+  const locked = !!p.done, fb = state.feedback[p.id];
+  let fbHtml = "";
+  if (p.done && p.correct) fbHtml = `<div class="fb good"><b>✓ Correct!</b>${p.tries > 1 ? ` (${p.tries} tries)` : ""}${p.explanation ? `<div class="x">${p.explanation}</div>` : ""}</div>`;
+  else if (p.done) fbHtml = `<div class="fb out"><b>Answer:</b> ${p.answer_display || ""}${p.explanation ? `<div class="x">${p.explanation}</div>` : ""}</div>`;
+  else if (fb) fbHtml = fb.invalid ? `<div class="fb info">${fb.msg}</div>` : `<div class="fb bad"><b>Not quite.</b> ${fb.msg || "Check your work and try again."}</div>`;
+  return `<div class="part" data-part="${p.id}">
+    <div class="part-h"><div class="plabel">${esc(p.label) || "★"}</div><div class="prompt">${p.prompt}</div></div>
+    <div class="answer">${renderInput(p, locked, fb)}</div>
+    ${p.hints.slice(0, p.shown).map((h, i) => `<div class="hint"><b>Hint ${i + 1}:</b> ${h}</div>`).join("")}
+    ${!locked ? `<div class="actions">
+        <button class="check" data-act="check">Check</button>
+        ${p.shown < p.hints.length ? `<button class="hintbtn" data-act="hint">💡 Hint ${p.shown + 1} (free)</button>` : ""}
+        ${p.tries ? `<button class="showans" data-reveal>Show answer</button>` : ""}
+      </div>` : ""}
+    ${fbHtml}</div>`;
+}
+async function practiceCheck(pid, reveal) {
+  const p = findPart(pid), el = app.querySelector(`[data-part="${pid}"]`);
+  const ans = collect(p, el); state.pending[pid] = ans;
+  const btn = el.querySelector(".check"); if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
+  try {
+    const r = await rpc("aps_practice_check", { p_token: state.token, p_part: pid, p_answer: { a: ans }, p_reveal: !!reveal });
+    if (r.revealed) { Object.assign(p, { done: true, correct: false, revealed: true, answer_display: r.answer_display, explanation: r.explanation }); delete state.feedback[pid]; }
+    else if (r.invalid) state.feedback[pid] = r;
+    else {
+      p.tries++;
+      if (r.correct) { Object.assign(p, { done: true, correct: true, explanation: r.explanation }); delete state.feedback[pid]; }
+      else state.feedback[pid] = r;
+    }
+  } catch (e) {
+    if (e.message === "__handled") return;
+    state.feedback[pid] = { invalid: true, msg: esc(e.message) };
+  }
+  rerenderPart(pid);
+  practiceTally();
+}
+document.addEventListener("click", e => {   // "Show answer" in a practice set
+  const b = e.target.closest && e.target.closest("[data-reveal]"); if (!b || !state.practice) return;
+  practiceCheck(b.closest("[data-part]").dataset.part, true);
+});
 
 // ---------------- START ----------------
 const PARENT_KEY = new URLSearchParams(location.search).get("parent");
