@@ -199,7 +199,9 @@
         <tr><th>Left box (click it, then fx, paste)</th><th>Middle</th><th>Right box (type)</th></tr>
         <tr><td><code id="p1">split(triggerOutputs()?['body/subject'], '|')[1]</code> <button class="copy" style="float:none" onclick="cp('p1',this)">Copy</button></td><td>is equal to</td><td>your secret code</td></tr>
         <tr><td><code id="p2">toLower(split(triggerOutputs()?['body/subject'], '|')[2])</code> <button class="copy" style="float:none" onclick="cp('p2',this)">Copy</button></td><td>ends with</td><td><code>@student.cms.k12.nc.us</code></td></tr>
-      </table></li>
+      </table>
+      <div class="tip">Only the <b>left</b> boxes use <b>fx</b>. Type the right boxes straight in, with no fx. A code or <code>@student…</code> put in through fx is what causes "contains invalid expression(s)".
+        If it still complains, delete both rows and use this single row instead: left box (fx) <code id="p5">and(equals(split(triggerOutputs()?['body/subject'], '|')[1], 'YOURCODE'), endsWith(toLower(split(triggerOutputs()?['body/subject'], '|')[2]), '@student.cms.k12.nc.us'))</code> <button class="copy" style="float:none" onclick="cp('p5',this)">Copy</button>, with <code>YOURCODE</code> changed to your secret code before you click Add · middle <b>is equal to</b> · right box: click fx, type <code>true</code>, Add.</div></li>
     <li>In the <b>True</b> box: <b class="ui">+</b> → <b class="ui">Send an email (V2)</b>. Fill each box with fx and paste:
       <table>
         <tr><th style="width:18%">Box</th><th>Paste this expression</th></tr>
