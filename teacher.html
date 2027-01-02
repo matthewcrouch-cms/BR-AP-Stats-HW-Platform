@@ -1898,6 +1898,7 @@ function renderRoster() {
         <div style="font-size:.8rem">${x.email ? `<span class="mutedtxt">${esc(x.email)}</span>` : `<span class="bad">no email</span>`} <button class="x" style="font-size:.8rem;padding:0 3px" data-email="${x.id}" title="Edit email">✎</button></div></td>
         <td><select data-move="${x.id}">${secOpts(x.section)}</select></td>
         <td><span class="pin">${esc(x.pin)}</span></td><td>${x.active ? (x.locked ? `<span class="bad">Locked</span>` : "Active") : "Removed"}</td>
+        <td>${S.accom ? `<select data-accom="${x.id}" title="Extra time on Test mode tests (IEP / 504)" style="${S.accom[x.id] ? "border-color:var(--blue-dk);font-weight:700" : ""}">${[["1", "Standard"], ["1.25", "1.25×"], ["1.5", "1.5×"], ["2", "2×"]].map(([v, l]) => `<option value="${v}" ${String(+(S.accom[x.id] || 1)) === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : `<span class="mutedtxt" title="Run 54_test_accommodations.sql to turn this on">—</span>`}</td>
         <td>${x.parent ? `<span title="${x.parent.last ? "Last opened " + esc(fmtD(x.parent.last)) : "Not opened yet"}">On · ${x.parent.views} view${x.parent.views === 1 ? "" : "s"}</span>
               <button class="btn alt sm" data-act="parent_off" data-id="${x.id}" title="Turn off this student's parent link">Turn off</button>` : `<span class="mutedtxt">—</span>`}</td>
         <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">
@@ -1920,7 +1921,7 @@ function renderRoster() {
     </div>
     <div class="card" style="padding:0">
       <div class="row" style="justify-content:space-between;padding:12px 16px"><b id="rcount"></b><button class="btn alt sm" id="rclear" style="display:none">Clear search & filters</button></div>
-      <div style="max-height:70vh;overflow:auto"><table class="t" id="rtable"><thead><tr><th>Name</th><th>Section</th><th>PIN</th><th>Status</th><th>Parent link</th><th></th></tr></thead><tbody id="rbody"></tbody></table></div>
+      <div style="max-height:70vh;overflow:auto"><table class="t" id="rtable"><thead><tr><th>Name</th><th>Section</th><th>PIN</th><th>Status</th><th title="Extra time on Test mode tests (IEP / 504). Applies when the student starts a test.">Test time</th><th>Parent link</th><th></th></tr></thead><tbody id="rbody"></tbody></table></div>
     </div>
     <p class="mutedtxt">Changing the Section box moves a student to another class (their work stays). "Remove" hides a student from the login screen and gradebook but keeps their work. "Unlock" appears when a student is locked out after wrong PINs. "Parent link" shows whether a student has shared a view-only link with a parent (students make it from their homework page); "Turn off" stops that link from working. Print PIN slips prints the active students in the list below, so you can search for one student and print just their slip.</p>
     <details class="card" id="manage" ${S.data.sections.length ? "" : "open"}>
@@ -1940,7 +1941,7 @@ function renderRoster() {
   const draw = () => {
     const list = shown(), act = list.filter(x => x.active);
     document.getElementById("rbody").innerHTML = list.map(row).join("")
-      || `<tr><td colspan="6" class="mutedtxt" style="padding:18px">No students match.${S.rq ? " Check the spelling, or try just the first few letters." : ""}</td></tr>`;
+      || `<tr><td colspan="7" class="mutedtxt" style="padding:18px">No students match.${S.rq ? " Check the spelling, or try just the first few letters." : ""}</td></tr>`;
     const filtered = S.rq || S.rstat !== "active" || S.sec !== "all";
     document.getElementById("rcount").textContent = `Showing ${list.length} student${list.length === 1 ? "" : "s"}` + (S.sec === "all" ? " in all sections" : " in " + SL(S.sec));
     document.getElementById("rclear").style.display = filtered ? "" : "none";
@@ -1948,6 +1949,7 @@ function renderRoster() {
     pb.textContent = `🖨 Print PIN slips (${act.length})`;
   };
   draw();
+  if (S.accom === undefined) { S.accom = null; rpc("aps_t_accom", { p_password: S.pw }).then(r => { S.accom = r || {}; if (S.tab === "roster") draw(); }).catch(() => {}); }   // update 54
   const rq = document.getElementById("rq");
   rq.oninput = () => { S.rq = rq.value; draw(); };
   rq.onkeydown = e => { if (e.key === "Escape") { rq.value = S.rq = ""; draw(); } };
@@ -1966,7 +1968,14 @@ function renderRoster() {
     const b = e.target.closest("[data-act]"); if (!b) return;
     try { await rpc("aps_teacher_student", { p_password: S.pw, p_student: +b.dataset.id, p_action: b.dataset.act, p_value: null }); await refresh(); }
     catch (err) { alertBox(err.message); } };
-  tb.onchange = async e => { const sel = e.target.closest("[data-move]"); if (!sel) return;
+  tb.onchange = async e => {
+    const ac = e.target.closest("[data-accom]");
+    if (ac) { const id = +ac.dataset.accom, st = S.data.students.find(x => x.id === id);
+      try { S.accom = await rpc("aps_t_accom_set", { p_password: S.pw, p_student: id, p_mult: +ac.value }) || {};
+        alertBox(+ac.value > 1 ? `${st.first} ${st.last} gets ${ac.value}× time on tests they start from now on.` : `${st.first} ${st.last} is back to standard time.`, true); draw(); }
+      catch (x) { alertBox(x.message); }
+      return; }
+    const sel = e.target.closest("[data-move]"); if (!sel) return;
     try { await rpc("aps_teacher_student", { p_password: S.pw, p_student: +sel.dataset.move, p_action: "move", p_value: sel.value }); await refresh(); alertBox("Student moved.", true); }
     catch (err) { alertBox(err.message); } };
   const ns = document.getElementById("newsec");
@@ -2519,6 +2528,7 @@ async function tmWin(t, sec, action, value) {
 
 // ---- Live: open/close a class, unlock code, and every student's status
 function tmLive(t) {
+  if (S.accom === undefined) { S.accom = null; rpc("aps_t_accom", { p_password: S.pw }).then(r => { S.accom = r || {}; }).catch(() => {}); }   // extra-time badges (update 54)
   const w = t.windows.find(x => x.section === S.tmSec) || {};
   document.getElementById("tmbody").innerHTML = `
     <div class="card rtools"><div class="rrow" style="margin-top:0"><span class="rlab">Class</span><div class="chips">
@@ -2618,7 +2628,7 @@ async function tmPoll(t) {
       ${S.tmSec === "all" ? `<td><span class="tag sec">${esc(SL(x.section))}</span></td>` : ""}
       <td>${st}${sect}</td>
       <td>${x.attempt ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><div class="tmbar"><i style="width:${Math.round(100 * x.answered / Math.max(1, x.total))}%"></i></div><small>${x.answered}/${x.total}</small></div>` : ""}</td>
-      <td>${x.status === "active" || x.status === "paused" ? left(x) + (x.extra_min ? ` <small class="mutedtxt">(+${x.extra_min})</small>` : "") : ""}</td>
+      <td>${x.status === "active" || x.status === "paused" ? left(x) + (x.extra_min ? ` <small class="mutedtxt">(+${x.extra_min})</small>` : "") : ""}${S.accom && S.accom[x.id] ? ` <span class="tag sec" style="background:#EEF5FB;color:#1F6FA8" title="Extra time (set on Roster & PINs)">⏱ ${+S.accom[x.id]}×</span>` : ""}</td>
       <td>${flags}</td>
       <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">
         ${x.status === "paused" ? `<button class="btn sm" data-a="unlock" data-id="${x.attempt}">🔓 Unlock</button>` : ""}
